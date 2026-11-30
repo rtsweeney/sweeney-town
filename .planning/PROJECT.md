@@ -21,7 +21,7 @@ Visitors reach the app they came for in one click, and anyone evaluating Ryan ca
 
 ### Active
 
-- [x] Homepage rework — apps-first redesign: most-used apps with live previews, /apps index, about (2026-11)
+- [x] Homepage rework — one big line ("Odds. Beers. Boxes."), most-used apps with live previews, CAD & hardware; no bio on the front page (2026-11)
 - [ ] Concert reviews feed — chronological list with photos, star rating, caption; sortable by rating
 - [ ] Travel map — interactive map (US-focused + international) with city-level pins for personally visited places; clicking a pin zooms in and shows a detail card below (photos, description, date, rating)
 - [ ] Replace /blog with concerts and travel sections
@@ -56,6 +56,7 @@ Visitors reach the app they came for in one click, and anyone evaluating Ryan ca
 | City-level pins for travel map | Granular enough to be interesting, manageable to maintain | — Pending |
 | One Apps collection instead of Projects vs Calculators | The split was by implementation, not by what visitors want; most-used apps are marked `featured` instead | ✓ 2026-11 |
 | App URLs flattened to `/<slug>` with 308 redirects | Shorter shareable links; the old paths redirect, and browsers keep the `#cpk=` fragment so printed QR codes still work | ✓ 2026-11 |
+| Front page: one big line, almost no text, no bio | Personality comes from the copy, not a biography; every line earns its place | ✓ 2026-11 |
 | Homepage previews use live data where it exists | NFL card reads the committed season.json at build time and re-checks kickoffs in the browser | ✓ 2026-11 |
 
 ---

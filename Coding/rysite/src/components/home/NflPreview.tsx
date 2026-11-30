@@ -8,8 +8,8 @@ export default function NflPreview({ data, renderedAt }: { data: NflPreviewData;
       <NflMatchup games={data.upcoming} renderedAt={renderedAt} />
       <div className="nflp-power">
         <div className="nflp-meta">
-          <span>Top of the ratings</span>
-          <span>Updated {data.updatedLabel}</span>
+          <span>Top 5</span>
+          <span>{data.updatedLabel}</span>
         </div>
         <ol>
           {data.power.map((row) => (

@@ -49,8 +49,6 @@ export interface NflPreviewData {
   /** Games not yet kicked off at build time, in the next two weeks that have any. The browser picks from these. */
   upcoming: PreviewGame[];
   power: PowerRow[];
-  calibration: EloSeason['calibration'];
-  simulations: number;
 }
 
 const ET = 'America/New_York';
@@ -119,7 +117,5 @@ export function getNflPreview(now: number): NflPreviewData {
       .sort((a, b) => a.rank - b.rank)
       .slice(0, 5)
       .map((t) => ({ rank: t.rank, team: team(t.team), elo: Math.round(t.elo), record: record(t.wins, t.losses, t.ties) })),
-    calibration: season.calibration,
-    simulations: season.simulations,
   };
 }

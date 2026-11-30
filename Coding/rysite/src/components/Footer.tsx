@@ -41,7 +41,6 @@ export default function Footer() {
             </ul>
             <h2 className="footer-heading">Me</h2>
             <ul>
-              <li><Link href="/#about">About</Link></li>
               <li><a href="/resume.pdf" target="_blank" rel="noopener noreferrer">Résumé (PDF)</a></li>
             </ul>
           </div>
@@ -56,7 +55,7 @@ export default function Footer() {
             ))}
           </div>
           <p className="footer-text">
-            Built by <a href="https://github.com/rtsweeney">Ryan Sweeney</a> &mdash; Mayor of sweeney.town
+            Built by <a href="https://github.com/rtsweeney">Ryan Sweeney</a>, mayor of sweeney.town
           </p>
         </div>
       </div>

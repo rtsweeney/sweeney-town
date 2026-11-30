@@ -25,10 +25,6 @@ function Cans({ beers }: { beers: number }) {
 export default function BeerPreview() {
   return (
     <div className="bpbp">
-      <div className="nflp-meta">
-        <span>How many beers?</span>
-        <span>1 beer = {STANDARD_OZ} oz, {STANDARD_ABV}%</span>
-      </div>
       <ul>
         {POURS.map((p) => {
           const beers = standardBeersFromOz(p.oz, p.abv);

@@ -17,10 +17,8 @@ export interface BuildEntry {
   slug: string;
   name: string;
   kind: 'CAD' | 'Electronics';
-  /** A few words: what it is. */
+  /** One short line, with some attitude. Cards and lists. */
   tagline: string;
-  /** One or two sentences, for cards. */
-  summary: string;
   tags: string[];
   accent: AppAccent;
   /** Where the card's title goes: this site's page for it, or the CAD itself. */
@@ -40,9 +38,7 @@ export const BUILDS: BuildEntry[] = [
     slug: 'uv-index-meter',
     name: 'Beach UV Index Meter',
     kind: 'Electronics',
-    tagline: 'An ESP32 and e-ink UV meter for the beach',
-    summary:
-      'Estimates the UV index every 30 seconds, shows it in a pair of aviators on a tri-color e-ink screen, and keeps a running sun dose for the session, deep-sleeping between samples to spare its battery.',
+    tagline: 'Knows when you’re cooked.',
     tags: ['ESP32', 'E-ink', 'Deep sleep', 'Arduino C++'],
     accent: 'gold',
     href: '/cad/uv-index-meter',
@@ -55,9 +51,7 @@ export const BUILDS: BuildEntry[] = [
     slug: 'indoor-ice-ax',
     name: 'Indoor Ice Ax',
     kind: 'CAD',
-    tagline: 'An ice ax for the climbing gym',
-    summary:
-      'An indoor ice ax to use while rock climbing at the gym. Designed so every part fits in exactly one 12" × 24" sheet, held together with McMaster fasteners.',
+    tagline: 'For the gym, not the glacier.',
     tags: ['SOLIDWORKS', 'One 12 × 24 in sheet', 'McMaster fasteners', 'Climbing'],
     accent: 'cyan',
     href: '/cad/indoor-ice-ax',

@@ -76,7 +76,7 @@ export default async function AppsPage() {
             <span className="gradient-text">All apps</span>
           </h1>
           <p className="section-subtitle" style={{ marginBottom: 0 }}>
-            Everything I&apos;ve built for the browser. Free, no sign-up, and nothing you enter leaves your device.
+            Things you can use.
           </p>
         </div>
 

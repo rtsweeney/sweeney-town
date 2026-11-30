@@ -1,6 +1,6 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import EinkScreen from '@/components/EinkScreen';
-import Image from 'next/image';
 import type { BuildEntry, BuildLink } from '@/lib/builds';
 
 /** Each build's picture, by slug. */
@@ -28,26 +28,31 @@ function LinkTo({ link, className }: { link: BuildLink; className: string }) {
   return <Link href={link.href} className={className}>{link.label}</Link>;
 }
 
-export default function BuildCard({ build }: { build: BuildEntry }) {
+/** `compact` is the homepage's version: the picture, the name and one line. */
+export default function BuildCard({ build, compact = false }: { build: BuildEntry; compact?: boolean }) {
   const external = build.href.startsWith('http');
   return (
-    <article id={build.slug} className={`build-card accent-${build.accent}`}>
+    <article id={compact ? undefined : build.slug} className={`build-card accent-${build.accent}`}>
       <div className="build-visual">{VISUALS[build.slug]?.()}</div>
       <div className="build-body">
-        <p className="build-kind">{build.kind}</p>
+        {!compact && <p className="build-kind">{build.kind}</p>}
         <h3 className="build-title">
           <LinkTo link={{ label: build.name, href: build.href, external }} className="stretched-link" />
+          {compact && <span className="arrow" aria-hidden="true">&rarr;</span>}
         </h3>
         <p className="build-tagline">{build.tagline}</p>
-        <p className="build-summary">{build.summary}</p>
-        <div className="project-tech-tags">
-          {build.tags.map((tag) => (
-            <span key={tag} className="project-tech-tag">{tag}</span>
-          ))}
-        </div>
-        <div className="build-links">
-          {build.links.map((link) => <LinkTo key={link.href} link={link} className="build-link" />)}
-        </div>
+        {!compact && (
+          <>
+            <div className="project-tech-tags">
+              {build.tags.map((tag) => (
+                <span key={tag} className="project-tech-tag">{tag}</span>
+              ))}
+            </div>
+            <div className="build-links">
+              {build.links.map((link) => <LinkTo key={link.href} link={link} className="build-link" />)}
+            </div>
+          </>
+        )}
       </div>
     </article>
   );

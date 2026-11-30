@@ -77,9 +77,6 @@ export default function Navigation() {
           >
             CAD
           </Link>
-          <Link href="/#about" className="nav-link">
-            About
-          </Link>
         </div>
       </div>
     </nav>

@@ -6,9 +6,8 @@ import Navigation from "@/components/Navigation";
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 
 export const metadata: Metadata = {
-  title: "Sweeney Town — Free Web Apps by Ryan Sweeney",
-  description:
-    "NFL Elo predictions, a standard-drink calculator, a carton packing optimizer and more — free web apps by Ryan Sweeney that run entirely in your browser.",
+  title: "Sweeney Town",
+  description: "Odds, beers, boxes and more. Free web apps by Ryan Sweeney.",
 };
 
 export default function RootLayout({

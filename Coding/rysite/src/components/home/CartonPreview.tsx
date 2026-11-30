@@ -24,8 +24,6 @@ const LAYERS = 2;
 const TAPE = 2.4;
 const LOAD_TOP = PALLET.h + LAYERS * CARTON.h;
 
-const OUTPUTS = ['The best carton set', 'Pallet patterns', 'Supplier-ready specs', 'QR-linked drawings'];
-
 export default function CartonPreview() {
   const layers = Array.from({ length: LAYERS }, (_, k) => PALLET.h + k * CARTON.h);
   const cols = Array.from({ length: COLS }, (_, i) => i * CARTON.l);
@@ -35,48 +33,39 @@ export default function CartonPreview() {
 
   return (
     <div className="cpp">
-      <div className="nflp-meta">
-        <span>Example load</span>
-        <span>48 &times; 40 in pallet</span>
-      </div>
-      <div className="cpp-body">
-        <svg className="cpp-svg" viewBox="-37 -31 81 77" role="img" aria-label="Isometric drawing of two layers of cartons on a pallet">
-          {/* Pallet: the two visible faces, with fork openings */}
-          <polygon className="cpp-wood-r" points={faceX(PALLET.l, 0, PALLET.w, 0, PALLET.h)} />
-          <polygon className="cpp-wood-l" points={faceY(PALLET.w, 0, PALLET.l, 0, PALLET.h)} />
-          {[[6, 20], [28, 42]].map(([a, b]) => <polygon key={`fy${a}`} className="cpp-gap" points={faceY(PALLET.w, a, b, 1, 4)} />)}
-          {[[5, 17], [23, 35]].map(([a, b]) => <polygon key={`fx${a}`} className="cpp-gap" points={faceX(PALLET.l, a, b, 1, 4)} />)}
+      <svg className="cpp-svg" viewBox="-37 -31 81 77" role="img" aria-label="Isometric drawing of two layers of cartons on a pallet">
+        {/* Pallet: the two visible faces, with fork openings */}
+        <polygon className="cpp-wood-r" points={faceX(PALLET.l, 0, PALLET.w, 0, PALLET.h)} />
+        <polygon className="cpp-wood-l" points={faceY(PALLET.w, 0, PALLET.l, 0, PALLET.h)} />
+        {[[6, 20], [28, 42]].map(([a, b]) => <polygon key={`fy${a}`} className="cpp-gap" points={faceY(PALLET.w, a, b, 1, 4)} />)}
+        {[[5, 17], [23, 35]].map(([a, b]) => <polygon key={`fx${a}`} className="cpp-gap" points={faceX(PALLET.l, a, b, 1, 4)} />)}
 
-          {/* Cartons: side faces per layer, then the tops of the upper layer */}
-          {layers.map((z0) => (
-            <g key={z0}>
-              {rows.map((y0) => <polygon key={`r${y0}`} className="cpp-side-r" points={faceX(PALLET.l, y0, y0 + CARTON.w, z0, z0 + CARTON.h)} />)}
-              {cols.map((x0) => {
-                const [ta, tb] = tapeX(x0);
-                return (
-                  <g key={`l${x0}`}>
-                    <polygon className="cpp-side-l" points={faceY(PALLET.w, x0, x0 + CARTON.l, z0, z0 + CARTON.h)} />
-                    {/* the tape tab folds 3 in down the end of each carton */}
-                    <polygon className="cpp-tape" points={faceY(PALLET.w, ta, tb, z0 + CARTON.h - 3, z0 + CARTON.h)} />
-                  </g>
-                );
-              })}
+        {/* Cartons: side faces per layer, then the tops of the upper layer */}
+        {layers.map((z0) => (
+          <g key={z0}>
+            {rows.map((y0) => <polygon key={`r${y0}`} className="cpp-side-r" points={faceX(PALLET.l, y0, y0 + CARTON.w, z0, z0 + CARTON.h)} />)}
+            {cols.map((x0) => {
+              const [ta, tb] = tapeX(x0);
+              return (
+                <g key={`l${x0}`}>
+                  <polygon className="cpp-side-l" points={faceY(PALLET.w, x0, x0 + CARTON.l, z0, z0 + CARTON.h)} />
+                  {/* the tape tab folds 3 in down the end of each carton */}
+                  <polygon className="cpp-tape" points={faceY(PALLET.w, ta, tb, z0 + CARTON.h - 3, z0 + CARTON.h)} />
+                </g>
+              );
+            })}
+          </g>
+        ))}
+        {cols.map((x0) => {
+          const [ta, tb] = tapeX(x0);
+          return rows.map((y0) => (
+            <g key={`t${x0}-${y0}`}>
+              <polygon className="cpp-top" points={top(x0, y0, x0 + CARTON.l, y0 + CARTON.w, LOAD_TOP)} />
+              <polygon className="cpp-tape" points={top(ta, y0, tb, y0 + CARTON.w, LOAD_TOP)} />
             </g>
-          ))}
-          {cols.map((x0) => {
-            const [ta, tb] = tapeX(x0);
-            return rows.map((y0) => (
-              <g key={`t${x0}-${y0}`}>
-                <polygon className="cpp-top" points={top(x0, y0, x0 + CARTON.l, y0 + CARTON.w, LOAD_TOP)} />
-                <polygon className="cpp-tape" points={top(ta, y0, tb, y0 + CARTON.w, LOAD_TOP)} />
-              </g>
-            ));
-          })}
-        </svg>
-        <ul className="cpp-outputs">
-          {OUTPUTS.map((o) => <li key={o}>{o}</li>)}
-        </ul>
-      </div>
+          ));
+        })}
+      </svg>
     </div>
   );
 }

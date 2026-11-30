@@ -20,7 +20,7 @@ export default function CadPage() {
             <span className="gradient-text">CAD &amp; hardware</span>
           </h1>
           <p className="section-subtitle" style={{ marginBottom: 0 }}>
-            Things I&apos;ve designed to be made: parts cut from stock, and electronics with the firmware that runs them.
+            Things you can hold.
           </p>
         </div>
 
