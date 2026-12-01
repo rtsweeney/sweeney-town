@@ -2871,69 +2871,20 @@ a {
   padding-bottom: clamp(1.75rem, 4vw, 2.75rem);
 }
 
-/* A green town-limit sign. White on this green is 6.5:1. */
-.town-sign {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  margin-bottom: 1.4rem;
-  padding: 0.5rem 0.95rem 0.45rem;
-  font-size: 0.72rem;
-  font-weight: 800;
-  line-height: 1.3;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: #fff;
-  background: #1d6b44;
-  border-radius: 7px;
-  box-shadow: inset 0 0 0 2px #1d6b44, inset 0 0 0 3.5px #fff, 0 2px 6px rgba(26, 26, 46, 0.15);
-}
-
-.town-sign span:last-child {
-  font-weight: 600;
-  letter-spacing: 0.12em;
-}
-
 .home-title {
-  font-size: clamp(3.4rem, 9vw, 7.4rem);
+  font-size: clamp(3.2rem, 10vw, 7.5rem);
   font-weight: 900;
-  line-height: 0.92;
-  letter-spacing: -0.05em;
+  line-height: 0.95;
+  letter-spacing: -0.045em;
+  padding-bottom: 0.1em; /* gradient text is clipped to its box: keep the y's descender inside it */
 }
 
-.home-title-word {
-  color: var(--text-primary);
-  transition: color var(--transition-fast);
-}
-
-.home-title-word:hover {
-  color: var(--accent-ink);
-}
-
-.home-title-word:focus-visible {
-  outline: 4px solid var(--accent-ink);
-  outline-offset: 4px;
-  border-radius: 6px;
-}
-
-.home-title-dot {
-  color: var(--accent);
-}
-
-/* Phones: one word per line, like a poster. */
-@media (max-width: 640px) {
-  .home-title > span {
-    display: block;
-  }
-}
-
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
+.home-lede {
+  max-width: 34rem;
+  margin-top: 1rem;
+  font-size: clamp(1.1rem, 1.8vw, 1.3rem);
+  line-height: 1.55;
+  color: var(--text-secondary);
 }
 
 .home-label {

@@ -5,16 +5,9 @@ import BuildCard from '@/components/BuildCard';
 import NflPreview from '@/components/home/NflPreview';
 import BeerPreview from '@/components/home/BeerPreview';
 import CartonPreview from '@/components/home/CartonPreview';
-import { APPS, FEATURED_APPS, MORE_APPS, appBySlug } from '@/lib/apps';
+import { FEATURED_APPS, MORE_APPS } from '@/lib/apps';
 import { BUILDS } from '@/lib/builds';
 import { getNflPreview } from '@/lib/nflPreview';
-
-/** One word per most-used app, each a link to it. */
-const HEADLINE = [
-  { word: 'Odds', slug: 'nfl-elo' },
-  { word: 'Beers', slug: 'beers-per-beer' },
-  { word: 'Boxes', slug: 'carton-packing' },
-];
 
 export default function Home() {
   // Static page: this is the build's clock. The matchup re-checks in the browser.
@@ -25,32 +18,18 @@ export default function Home() {
     'beers-per-beer': <BeerPreview />,
     'carton-packing': <CartonPreview />,
   };
-  // Everyone who lives here: every app and every build.
-  const population = APPS.length + BUILDS.length;
 
   return (
     <main>
       <div className="page-bg" />
 
       <section className="container home-hero">
-        <p className="town-sign">
-          <span className="sr-only">Sweeney Town, population {population}</span>
-          <span aria-hidden="true">Sweeney Town</span>
-          <span aria-hidden="true">Pop. {population}</span>
-        </p>
         <h1 className="home-title">
-          {HEADLINE.map(({ word, slug }, i) => {
-            const app = appBySlug(slug);
-            return (
-              <span key={slug}>
-                {i > 0 && ' '}
-                <Link href={app.href} className={`home-title-word accent-${app.accent}`}>
-                  {word}<span className="home-title-dot">.</span>
-                </Link>
-              </span>
-            );
-          })}
+          <span className="gradient-text">Sweeney Town</span>
         </h1>
+        <p className="home-lede">
+          This is my website. I like to post open-source tools and projects here. Hope it helps.
+        </p>
       </section>
 
       <section className="container" aria-label="Most used">
