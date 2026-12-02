@@ -100,12 +100,19 @@ function makeContactShadow(): THREE.Mesh {
   return mesh;
 }
 
+/** One part: a glTF node, which is a Mesh, or a Group of Meshes when it has several materials. */
 interface Placed {
-  mesh: THREE.Mesh;
+  node: THREE.Object3D;
   base: THREE.Vector3;
   explode: THREE.Vector3;
-  /** Geometry bounds, mm, about the mesh's own origin. */
+  /** Geometry bounds, mm, about the node's own origin. */
   box: THREE.Box3;
+}
+
+function meshesOf(node: THREE.Object3D): THREE.Mesh[] {
+  const out: THREE.Mesh[] = [];
+  node.traverse((o) => { if ((o as THREE.Mesh).isMesh) out.push(o as THREE.Mesh); });
+  return out;
 }
 
 type Status = 'loading' | 'ready' | 'error';
@@ -177,7 +184,7 @@ export default function CadViewer({ model }: { model: CadModel }) {
     };
 
     const apply = (t: number) => {
-      for (const p of placed) p.mesh.position.copy(p.base).addScaledVector(p.explode, t);
+      for (const p of placed) p.node.position.copy(p.base).addScaledVector(p.explode, t);
       const box = layoutBox(t);
       const centre = box.getCenter(new THREE.Vector3());
       // Keep the visitor's own zoom and angle; follow the model's centre and size.
@@ -194,7 +201,7 @@ export default function CadViewer({ model }: { model: CadModel }) {
 
     const reset = () => {
       const box = layoutBox(0);
-      for (const p of placed) p.mesh.position.copy(p.base);
+      for (const p of placed) p.node.position.copy(p.base);
       fitDist = distanceToFit(box);
       controls.target.copy(box.getCenter(new THREE.Vector3()));
       camera.position.copy(controls.target).addScaledVector(viewDir, fitDist);
@@ -232,36 +239,43 @@ export default function CadViewer({ model }: { model: CadModel }) {
       model.src,
       (gltf) => {
         if (disposed) return;
-        const meshes: THREE.Mesh[] = [];
-        gltf.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
-        for (const mesh of meshes) {
-          const rule = rules(mesh.name);
+        // The part nodes are the children of the GLB's one root node.
+        const root = gltf.scene.children.length === 1 ? gltf.scene.children[0] : gltf.scene;
+        for (const node of [...root.children]) {
+          const rule = rules(node.name);
           const look = model.appearances[rule?.appearance ?? ''];
           if (!rule || !look) continue;
+          const meshes = meshesOf(node);
           // glTF is in metres; work in millimetres, like the CAD. (The screw geometry is shared.)
-          if (!scaled.has(mesh.geometry)) {
-            mesh.geometry.scale(1000, 1000, 1000);
-            mesh.geometry.computeBoundingBox();
-            scaled.add(mesh.geometry);
+          for (const mesh of meshes) {
+            if (!scaled.has(mesh.geometry)) {
+              mesh.geometry.scale(1000, 1000, 1000);
+              mesh.geometry.computeBoundingBox();
+              scaled.add(mesh.geometry);
+            }
           }
-          mesh.position.multiplyScalar(1000);
-          const matKey = `${rule.appearance}:${rule.inner ? 'in' : 'out'}`;
-          if (!materials.has(matKey)) materials.set(matKey, makeSurface(look, !!rule.inner));
-          mesh.material = materials.get(matKey)!;
-          if (look.tint) {
-            const tintKey = `${rule.appearance}:tint`;
-            if (!materials.has(tintKey)) materials.set(tintKey, makeTint(look));
-            const tint = new THREE.Mesh(mesh.geometry, materials.get(tintKey)!);
-            tint.renderOrder = ORDER_TINT;
-            mesh.add(tint); // rides along when the part explodes
-            mesh.renderOrder = rule.inner ? ORDER_INNER : ORDER_OUTER;
+          node.position.multiplyScalar(1000);
+          const box = new THREE.Box3();
+          for (const mesh of meshes) box.union(mesh.geometry.boundingBox!);
+
+          if (look.native) {
+            // Keep the part's own colours, from the CAD.
+          } else {
+            const matKey = `${rule.appearance}:${rule.inner ? 'in' : 'out'}`;
+            if (!materials.has(matKey)) materials.set(matKey, makeSurface(look, !!rule.inner));
+            for (const mesh of meshes) {
+              mesh.material = materials.get(matKey)!;
+              if (look.tint) {
+                const tintKey = `${rule.appearance}:tint`;
+                if (!materials.has(tintKey)) materials.set(tintKey, makeTint(look));
+                const tint = new THREE.Mesh(mesh.geometry, materials.get(tintKey)!);
+                tint.renderOrder = ORDER_TINT;
+                mesh.add(tint); // rides along when the part explodes
+                mesh.renderOrder = rule.inner ? ORDER_INNER : ORDER_OUTER;
+              }
+            }
           }
-          placed.push({
-            mesh,
-            base: mesh.position.clone(),
-            explode: new THREE.Vector3(...rule.explode),
-            box: mesh.geometry.boundingBox!.clone(),
-          });
+          placed.push({ node, base: node.position.clone(), explode: new THREE.Vector3(...rule.explode), box });
         }
         // Centre the assembled model on the origin so it turns about its middle.
         const centre = layoutBox(0).getCenter(new THREE.Vector3());

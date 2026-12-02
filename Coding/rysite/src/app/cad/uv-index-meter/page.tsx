@@ -64,7 +64,7 @@ export default function UvIndexMeterPage() {
               {Object.entries(UV_METER_CAD.appearances).map(([key, a]) => (
                 <li key={key}>
                   <span
-                    className={`cadv-swatch${a.opacity < 1 ? ' cadv-swatch-clear' : ''}${a.metalness > 0.5 ? ' cadv-swatch-metal' : ''}`}
+                    className={`cadv-swatch${a.native ? ' cadv-swatch-native' : a.opacity < 1 ? ' cadv-swatch-clear' : a.metalness > 0.5 ? ' cadv-swatch-metal' : ''}`}
                     style={{ '--swatch': a.color } as React.CSSProperties}
                     aria-hidden="true"
                   />
@@ -81,9 +81,10 @@ export default function UvIndexMeterPage() {
             </div>
           </div>
           <p className="uvm-note">
-            Seven parts: a two-piece shell, a cradle that holds the quartz UV window, three lip gaskets that seal
-            the shell, the screen and the quartz, and a plug for the USB port. The STEP has all seven; the
-            screws are stock hardware, added here so you can see where they go.
+            A two-piece shell sealed by three lip gaskets, with a cradle that clamps the fused-quartz window
+            the UV sensor looks through, and a plug for the USB port. Inside, the Feather and its e-ink
+            FeatherWing hang from the lid, the AS7331 sits under the quartz, and the LiPo lies on the floor.
+            Explode it to see each part.
           </p>
         </section>
 

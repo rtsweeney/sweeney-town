@@ -3830,6 +3830,11 @@ a {
     repeating-conic-gradient(#d9dbe3 0 25%, #ffffff 0 50%) 0 0 / 0.5rem 0.5rem;
 }
 
+/* The electronics: a few of their real colours. */
+.cadv-swatch-native {
+  background: conic-gradient(#0b3767 0 35%, #c80000 0 55%, #ffc10e 0 70%, #2d64c8 0 85%, #282828 0);
+}
+
 .cadv-swatch-metal {
   background: linear-gradient(135deg, #f4f5f7 0%, var(--swatch) 45%, #8d9097 70%, #e6e7ea 100%);
 }
