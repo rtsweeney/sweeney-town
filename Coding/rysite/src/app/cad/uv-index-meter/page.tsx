@@ -29,10 +29,16 @@ const SCREENS = [
   { uvi: 9.6, caption: 'UV 9.6: red from 8, flames from 9' },
 ];
 
-const PARTS = [
-  { name: 'Adafruit ESP32 Feather V2', id: 5400, note: 'the brains, asleep most of the time' },
-  { name: '2.13" tri-color e-ink FeatherWing (SSD1680)', id: 4814, note: 'stacked on the Feather' },
-  { name: 'Adafruit AS7331 UV sensor', id: 6476, note: 'UVA, UVB and UVC, over STEMMA QT' },
+const adafruit = (id: number) => `https://www.adafruit.com/product/${id}`;
+
+const PARTS: { name: string; href?: string; note: string }[] = [
+  { name: 'Adafruit ESP32 Feather V2', href: adafruit(5400), note: 'the brains, asleep most of the time' },
+  { name: '2.13" tri-color e-ink FeatherWing (SSD1680)', href: adafruit(4814), note: 'stacked on the Feather' },
+  {
+    name: 'SparkFun AS7331 spectral UV sensor',
+    href: 'https://www.sparkfun.com/sparkfun-spectral-uv-sensor-as7331-qwiic.html',
+    note: 'UVA, UVB and UVC, over Qwiic, under a quartz window',
+  },
   { name: '2500 mAh LiPo', note: 'with a 3.5 V cutoff' },
   { name: 'IP67 push button', note: 'on GPIO 27, to wake it and change screens' },
 ];
@@ -102,8 +108,8 @@ export default function UvIndexMeterPage() {
             <ul className="uvm-parts">
               {PARTS.map((p) => (
                 <li key={p.name}>
-                  {p.id ? (
-                    <a href={`https://www.adafruit.com/product/${p.id}`} target="_blank" rel="noopener noreferrer">{p.name}</a>
+                  {p.href ? (
+                    <a href={p.href} target="_blank" rel="noopener noreferrer">{p.name}</a>
                   ) : (
                     <span className="uvm-part-name">{p.name}</span>
                   )}
