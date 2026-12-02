@@ -4,9 +4,10 @@ Sound-reactive, full-screen visuals for the TV at a party. Open
 `party.html`, click once to start, and leave it running. Plain ES modules,
 no build step, no dependencies.
 
-On the site it lives at `/reactive-fun-backgrounds/party-mode`
-(embedded) and `/visuals/reactive-fun-backgrounds/party.html` (full screen,
-which is what you want on a TV).
+On the site it lives at `/reactive-fun-backgrounds` (embedded, with a scene
+picker) and `/visuals/reactive-fun-backgrounds/party.html` (full screen,
+which is what you want on a TV). The old jellyfish aquarium page is now a
+scene here; its old addresses redirect to it.
 
 ## Drop it into any page
 
@@ -27,11 +28,12 @@ mic inside the frame. For a TV, open `party.html` directly instead.
 | File | What it does |
 | --- | --- |
 | `party.html`, `css/party.css` | Start screen, canvas, and the control bar |
-| `js/party-app.js` | Glue: settings, keys, scene switching, idle mode, wake lock, the bar's show/fade |
+| `js/party-app.js` | Glue: settings, keys, scene switching, idle mode, wake lock, the bar's show/fade, the sound meter and input picker, and the smoothing between sound and picture |
 | `js/audio-engine.js` | Turns sound into numbers: 24 bands, bass/mid/treble, beats, tempo, phase, and the sync delay |
 | `js/demo-beat.js` | A 124 BPM house loop made with Web Audio, so you can try it without a mic |
 | `scenes/kit.js` | Shared helpers: palettes, colour maths, noise, random |
-| `scenes/*.js` | The eight scenes; `scenes/index.js` lists them in order |
+| `scenes/*.js` | The nine scenes; `scenes/index.js` lists them in order |
+| `jellyfish.html`, `index.html` | Redirects from the old pages to `party.html` |
 
 ## The scenes
 
@@ -42,17 +44,72 @@ mic inside the frame. For a TV, open `party.html` directly instead.
 5. **Ridgeline**: the pulsar-plot look. Every 1/30 s a new spectrum row is pushed in at the bottom and the old ones march up, so you see the last second of music as mountains.
 6. **Warp**: a 3D starfield. Each star belongs to a band, loudness sets speed, beats kick it forward, treble spins it.
 7. **Fireworks**: each beat launches a shell, heavy bass launches two. Sparks fall under gravity and glitter with the treble.
-8. **Tunnel**: polygon rings rushing toward you (radius = R / depth). Each beat twists it an eighth of a turn and shifts colour; the shape changes every 32 beats.
+8. **Tunnel**: polygon rings rushing toward you (radius = R / depth). It turns an eighth of a turn per beat and shifts colour on each one; the shape changes every 32 beats.
+9. **Jellyfish aquarium**: the pixel aquarium that used to be its own page. Each jelly's pulse eases toward the tempo and swells on the beat, bass lifts them, fish swim faster to faster music, and a shark visits every minute or two. Its creatures were written to move a fixed amount per frame, so the scene steps them on a fixed 60 Hz clock and they keep the right speed on any screen.
 
 ## How the sound becomes pictures
 
-1. **Hearing.** A Web Audio `AnalyserNode` runs an FFT 60 times a second. That gives 1024 frequency bins, about 21 Hz wide each.
-2. **Bands.** Bins are grouped into 24 bands spaced evenly on a log scale from 40 Hz to 14 kHz, because ears hear pitch that way: an octave is an octave whether it's 50 to 100 Hz or 5 to 10 kHz. Bands 0 to 4 average into `bass`, 5 to 14 into `mid`, 15 to 23 into `treble`.
-3. **Auto-gain.** Every band is divided by the loudest sound heard recently. That peak slowly decays (about 26% per second), so if the room gets quieter the picture catches up within a few seconds. A quiet kitchen and a loud living room both fill the screen.
-4. **Beats.** "Spectral flux" is how much the bass bands *rose* since the last frame (falls are ignored). A kick drum makes a big jump. A beat fires when the flux is more than 1.6 standard deviations above its own recent average and at least 220 ms have passed since the last beat.
-5. **Tempo.** The time gaps between recent beats (and between every pair a few beats apart) are converted to BPM, folded into 80 to 170 BPM (so 60 becomes 120), and voted into a histogram. The winning bar is the tempo, and its share of the votes is the *confidence*.
-6. **Beat grid.** Knowing the tempo and when the last beat landed, the engine keeps a grid of where future beats should land, nudging it a quarter of the way toward each real beat so it stays locked. `phase` (0 to 1) says where you are between beats; the lasers and searchlights sweep on it.
-7. **Quiet rooms.** If nothing louder than a whisper is heard for 3 seconds, the app blends in a slow synthetic 72 BPM "breathing" signal, so the TV drifts gently instead of freezing.
+1. **Hearing.** A Web Audio `AnalyserNode` runs an FFT every frame: 1024 frequency bins about 21 Hz wide, read as decibels (`getFloatFrequencyData`).
+2. **Bands.** Bins are grouped into 24 bands spaced evenly on a log scale from 40 Hz to 14 kHz, because ears hear pitch that way: an octave is an octave whether it's 50 to 100 Hz or 5 to 10 kHz. The power in each band is added up and turned back into dB.
+3. **The room's noise floor.** Every band learns how quiet it gets: its floor drops quickly to any new low (12 dB a second) and creeps up slowly (0.4 dB a second), so it settles on the quietest few percent of moments, which is the hum, fans and chatter. For the first 4 seconds after the mic starts it rises faster, so it finds the room quickly. A band then counts as sound only once it's a few dB above its floor; bands made of only one or two FFT bins wobble more, so they need a bigger margin (3 + 7/sqrt(bins) dB).
+4. **Levels.** What each band shows (0 to 1) is how far it is above its floor, compared to the loudest it's been recently (at least 18 dB of range). So room noise reads as about 0 and music fills the screen, in a quiet kitchen or a loud living room. Values rise in 25 ms and fall over 180 ms, like a VU meter. `bass` averages bands 0 to 8 (up to about 250 Hz, because small mics and TV speakers barely reproduce the lowest octave), `mid` 9 to 15, `treble` 16 to 23.
+5. **Onsets.** Onset strength is how many dB the bass and low-mid bands rose over the last 35 ms, counting only bands clearly above their floor, and weighting each rise by how loud the band ends up (a quiet note rising out of silence counts less than a kick). An onset fires when that is 1.5 standard deviations above its average over the last second, and at least 220 ms after the last one.
+6. **Tempo.** Onset strength is kept for 8 seconds at 100 samples a second. Its autocorrelation (how well it lines up with itself shifted by a lag) is checked for every lag from 80 to 170 BPM, with a gentle preference for tempos near 120. The best lag is the tempo; how far it stands above the rest is the *confidence*.
+7. **Beat grid.** A comb (8 beats at that tempo) is slid along the recent onsets to find where the beats fall, and real onsets keep nudging it. Once the engine is fairly sure of the tempo, beats come from the grid, so they land evenly on the beat and skip off-beat bass notes, hats and claps; beats it coasts through without hearing them (a breakdown) are softer. `phase` (0 to 1) says where you are between beats.
+8. **Quiet rooms.** If the loudest band stays within a few dB of the room for 3 seconds, the app blends in a slow synthetic 72 BPM "breathing" signal, so the TV drifts gently instead of freezing.
+
+### What was wrong with the microphone (December 2026)
+
+The first version divided every band by the loudest sound heard recently.
+The analyser's numbers are decibels mapped onto 0 to 255, and a room's
+noise never maps to 0, so in a quiet moment that auto-gain stretched the
+room's own hum up to fill the screen, and when music came in it got squeezed
+back down. On a simulated laptop mic across a room, ambient noise and music
+came out at the same level (0.35 against 0.34). Beat detection also leaned
+on the lowest bands, which laptop and phone mics hardly hear.
+
+Measuring against each band's noise floor (steps 3 and 4) fixed both: the
+same simulation now gives 0.06 for the room and 0.48 for the music, and the
+engine catches all 41 kicks in a 20 second clip with no false beats, at 124
+BPM, for a laptop mic, a phone across the room, and a party where people
+talk over the music.
+
+One case it still gets wrong: a clean line-in of a track whose off-beat
+bass is as punchy as its kick. The grid then locks onto the bass notes, half
+a beat off. It stays steady and musical, just on the "and" instead of the
+beat.
+
+### Smooth motion
+
+Raw analysis is jumpy by nature: beats are instants and tempo estimates get
+revised. The app smooths it before scenes see it:
+
+- **`f.beatPos`** is a beat clock that only runs forward: it advances at the
+  tempo and is gently steered toward the grid, never snapped. Scenes used to
+  compute `beats + phase` themselves, which jumped by up to a whole beat when
+  a beat fired a little before the grid said it would. Lasers, searchlights
+  and the tunnel's twist now glide.
+- **`f.pulse`** rises over about 40 ms instead of in one frame, and its height
+  follows how sure the engine is of the beat.
+- The tempo shown to scenes eases toward a new estimate.
+- Trails (`wash`) and other per-frame effects are scaled by the real frame
+  time, so they look the same at 30, 60 or 120 Hz. Ridgeline's ridges glide
+  back between new rows instead of stepping 30 times a second, and the
+  Airflow filter eases toward the mouse instead of jumping to it.
+- Nothing is allocated per frame (analysis history, blend buffers and the
+  feature object are reused), so the garbage collector doesn't cause hitches.
+
+## Sound check and input picker
+
+The control bar's top row shows what the app hears, live: the 24 bands as
+scenes get them, a strip for onset strength against the beat threshold, a dot
+that flashes on each beat, and text with the input level, how many dB the
+loudest band is above the room, and the tempo with how sure it is. If the
+bars only twitch while music plays, the mic isn't hearing it well: pick
+another input from the list (remembered in the browser), or move the mic
+closer to the speakers. Some laptops apply their own voice processing
+(Windows "Voice clarity", macOS "Voice isolation"), which removes music as
+"noise"; turn that off for the mic if the meter stays flat.
 
 ## The sync slider (TV lag)
 
@@ -87,7 +144,7 @@ until rings leave the centre right on the thump.
 | Key | Does |
 | --- | --- |
 | ← → / PageUp PageDown / N | Previous / next scene (presentation clickers work) |
-| 1 to 8 | Jump to a scene |
+| 1 to 9 | Jump to a scene |
 | Space / Enter | Auto-cycle on or off (a new scene every 75 s, switched on a beat) |
 | F | Full screen |
 | C | Next colour palette (Town, Neon, Ice) |
@@ -126,8 +183,9 @@ export default {
 
 Then add it to the list in `scenes/index.js`. Everything a frame gets is
 documented at the top of `scenes/kit.js` (`f.a` is the audio, `f.pulse`
-jumps to 1 on each beat and decays, `f.u` is a size unit so things scale
-from a phone to a 4K TV).
+rises on each beat and decays, `f.beatPos` is a smooth beat clock for
+anything that sweeps with the music, `f.u` is a size unit so things scale
+from a phone to a 4K TV). Move things by `f.dt` (seconds), not per frame.
 
 ## Notes
 

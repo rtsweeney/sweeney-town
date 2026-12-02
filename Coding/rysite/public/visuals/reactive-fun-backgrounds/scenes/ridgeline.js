@@ -19,8 +19,10 @@ export default {
         acc += dt;
         if (a.beat) pendingBeat = true;
         if (acc > 1 / 30 || rows.length === 0) {
-          acc = 0;
-          const r = new Float32Array(PTS);
+          acc = Math.min(acc - 1 / 30, 1 / 30);
+          if (acc < 0) acc = 0;
+          // reuse the array of the ridge that falls off the back
+          const r = rows.length >= ROWS ? rows.shift().v : new Float32Array(PTS);
           for (let i = 0; i < PTS; i++) {
             const x = i / (PTS - 1);
             const m = Math.abs(2 * x - 1); // 0 centre .. 1 edge
@@ -29,15 +31,18 @@ export default {
           }
           rows.push({ v: r, beat: pendingBeat });
           pendingBeat = false;
-          if (rows.length > ROWS) rows.shift();
         }
         const y0 = h * 0.16;
         const y1 = h * 0.9;
         const gap = (y1 - y0) / ROWS;
         const amp = gap * 9;
         g.lineJoin = 'round';
+        // Ridges glide back continuously between new rows (rows arrive 30
+        // times a second but the screen draws 60+, so stepping a whole row
+        // at a time looked like judder).
+        const glide = Math.min(1, acc * 30);
         for (let k = 0; k < rows.length; k++) {
-          const depth = (rows.length - 1 - k) / ROWS; // 0 front .. 1 back
+          const depth = (rows.length - 1 - k + glide) / ROWS; // 0 front .. 1 back
           const base = y1 - depth * (y1 - y0);
           const span = w * (0.78 - depth * 0.3);
           const left = (w - span) / 2;

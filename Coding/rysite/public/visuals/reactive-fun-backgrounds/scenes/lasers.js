@@ -22,7 +22,7 @@ export default {
       frame(f) {
         const { w, h, u, a, pal } = f;
         wash(g, f);
-        const beatPos = f.beats + a.phase;
+        const beatPos = f.beatPos;
         const pattern = PATTERNS[Math.floor(f.beats / 16) % PATTERNS.length];
         const E = 5;
         const B = 7;
@@ -75,8 +75,10 @@ export default {
         g.lineCap = 'round';
         const bounceBase = Math.abs(Math.sin(Math.PI * beatPos));
         for (const p of crowd) {
-          if (a.beat && p.arms) p.lift = 1;
-          p.lift *= Math.exp(-f.dt * 2.5);
+          // arms go up over ~80 ms on a beat, then slowly come down
+          if (a.beat && p.arms) p.want = 1;
+          p.want = (p.want || 0) * Math.exp(-f.dt * 2.5);
+          p.lift += (p.want - p.lift) * (1 - Math.exp(-f.dt / 0.08));
           const s = p.s * Math.max(0.5, Math.min(w, h) / 1000) * 1.6;
           const bounce = (1 - bounceBase) * 10 * s * (0.3 + a.bass) + Math.sin(f.t * 2 + p.p) * 2 * s;
           const headY = h - 78 * s + bounce;

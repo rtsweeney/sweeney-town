@@ -1,4 +1,4 @@
-import { wash, rgba, bandAt, rng } from './kit.js';
+import { rgba, bandAt, rng } from './kit.js';
 
 export default {
   id: 'skyline',
@@ -52,7 +52,7 @@ export default {
         g.fill();
 
         // searchlights, tempo locked
-        const beatPos = f.beats + a.phase;
+        const beatPos = f.beatPos;
         g.globalCompositeOperation = 'lighter';
         [[0.28, pal[1]], [0.7, pal[0]]].forEach(([bx, c], i) => {
           const ang = -Math.PI / 2 + 0.45 * Math.sin((beatPos * Math.PI) / 2 + i * Math.PI);

@@ -108,6 +108,21 @@ input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; backgroun
 input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; margin-top: -8px; border-radius: 50%; background: var(--signal); border: 2px solid var(--paper); }
 input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: var(--signal); border: 2px solid var(--paper); }
 
+/* Sound check row: what the app hears, shown whenever the bar is */
+.sound {
+  grid-column: 1 / -1;
+  display: grid; grid-template-columns: auto minmax(120px, 1fr) auto; align-items: center; gap: 8px 16px;
+  padding-bottom: 10px; border-bottom: 1px solid var(--rule);
+}
+.pick { display: flex; align-items: center; gap: 8px; font: 600 14px/1 var(--sans); min-width: 0; }
+.pick select {
+  font: 500 14px/1.2 var(--sans); color: var(--ink); background: var(--raised);
+  border: 1px solid var(--rule-strong); border-radius: 4px; min-height: 36px; padding: 0 8px;
+  max-width: 260px; min-width: 0; text-overflow: ellipsis;
+}
+#meter { width: 100%; height: 36px; display: block; }
+#meter-text { text-align: right; }
+
 @media (max-width: 900px) {
   #bar { grid-template-columns: minmax(0, 1fr) auto; }
   .sync { grid-column: 1 / -1; }
@@ -115,6 +130,8 @@ input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 
 }
 @media (max-width: 560px) {
   #bar { grid-template-columns: minmax(0, 1fr); }
+  .sound { grid-template-columns: minmax(0, 1fr); }
+  #meter-text { text-align: left; white-space: normal; }
   .now span { display: none; }
 }
 @media (hover: none) {

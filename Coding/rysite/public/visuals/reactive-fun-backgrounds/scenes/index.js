@@ -7,5 +7,6 @@ import ridgeline from './ridgeline.js';
 import warp from './warp.js';
 import fireworks from './fireworks.js';
 import tunnel from './tunnel.js';
+import aquarium from './aquarium.js';
 
-export const SCENES = [rings, skyline, lasers, airflow, ridgeline, warp, fireworks, tunnel];
+export const SCENES = [rings, skyline, lasers, airflow, ridgeline, warp, fireworks, tunnel, aquarium];

@@ -16,7 +16,7 @@ export default {
         const { w, h, u, a, pal, dt, t } = f;
         wash(g, f, 0.55);
         travel += dt * (0.12 + 0.9 * a.level + 0.7 * f.pulse);
-        const targetTwist = (f.beats + a.phase) * (Math.PI / 4);
+        const targetTwist = f.beatPos * (Math.PI / 4);
         twist += (targetTwist - twist) * Math.min(1, dt * 6);
         const sides = SHAPES[Math.floor(f.beats / 32) % SHAPES.length];
         const cx = w / 2 + Math.sin(t * 0.4) * w * 0.05;

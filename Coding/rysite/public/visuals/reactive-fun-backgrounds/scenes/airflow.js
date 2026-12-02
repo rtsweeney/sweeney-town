@@ -9,6 +9,8 @@ export default {
     let P = new Float32Array(0);
     let n = 0;
     let U = 0;
+    let cxS = null;
+    let cyS = null;
     function spawn(i, w, h, anywhere) {
       P[i * 4] = anywhere ? Math.random() * w : -Math.random() * 40;
       P[i * 4 + 1] = Math.random() * h;
@@ -25,8 +27,15 @@ export default {
         const { w, h, u, a, pal, dt, t } = f;
         wash(g, f, 0.4);
         U += ((60 + 520 * a.bass + 160 * a.level) * u * 1.4 - U) * Math.min(1, dt * 4);
-        const cx = f.pointer.active ? f.pointer.x : w * 0.42 + Math.sin(t * 0.21) * w * 0.06;
-        const cy = f.pointer.active ? f.pointer.y : h * 0.5 + Math.sin(t * 0.33) * h * 0.08;
+        // the filter drifts on its own, or follows the mouse; either way it
+        // glides there rather than jumping when the mouse starts or stops
+        const tx = f.pointer.active ? f.pointer.x : w * 0.42 + Math.sin(t * 0.21) * w * 0.06;
+        const ty = f.pointer.active ? f.pointer.y : h * 0.5 + Math.sin(t * 0.33) * h * 0.08;
+        const ease = cxS === null ? 1 : 1 - Math.exp(-dt * 5);
+        cxS = cxS === null ? tx : cxS + (tx - cxS) * ease;
+        cyS = cyS === null ? ty : cyS + (ty - cyS) * ease;
+        const cx = cxS;
+        const cy = cyS;
         const R = Math.min(w, h) * (0.11 + 0.035 * a.bass + 0.045 * f.pulse);
         const R2 = R * R;
         const turb = U * (0.12 + 0.7 * a.treble);

@@ -7,8 +7,12 @@
  *   f.t, f.dt         seconds since start, seconds since last frame
  *   f.w, f.h, f.u     canvas size in CSS px, and u = min(w, h) / 1000 (a size unit)
  *   f.a               audio: bands[24], bass, mid, treble, level, beat, bpm, phase, quiet
- *   f.pulse           0..1, jumps to 1 on each beat and decays (handy for "hits")
- *   f.beats           beats counted since the scene started
+ *   f.pulse           0..1, rises quickly on each beat and decays (handy for "hits");
+ *                     softer when the beat is predicted rather than heard
+ *   f.beats           beats counted so far (whole number, for "every 16 beats")
+ *   f.beatPos         a smooth beat clock: always increasing, 1.0 per beat, landing
+ *                     on whole numbers at the beats. Use it for anything that sweeps
+ *                     or turns with the music
  *   f.pal             five colours from the chosen palette
  *   f.flash           0..1 how much full-screen flashing is allowed
  *   f.pointer         {x, y, active} (secondary; party screens are hands-free)
@@ -99,9 +103,14 @@ export function makeNoise(seed = 7) {
   };
 }
 
-/** Fill the whole canvas, optionally see-through for motion trails. */
+/**
+ * Fill the whole canvas, optionally see-through for motion trails.
+ * alpha is "per frame at 60 fps"; it's adjusted for the real frame time so
+ * trails are the same length on a 30, 60 or 120 Hz screen.
+ */
 export function wash(g, f, alpha = 1, color = GROUND) {
   g.globalCompositeOperation = 'source-over';
+  if (alpha < 1 && f.dt) alpha = 1 - Math.pow(1 - alpha, f.dt * 60);
   g.fillStyle = alpha >= 1 ? color : rgba(color, alpha);
   g.fillRect(0, 0, f.w, f.h);
 }
