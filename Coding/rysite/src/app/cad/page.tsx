@@ -6,7 +6,7 @@ import { BUILDS } from '@/lib/builds';
 export const metadata: Metadata = {
   title: 'CAD & Hardware | Sweeney Town',
   description:
-    'Things Ryan Sweeney has designed to be made: an indoor ice ax cut from a single 12 × 24 in sheet, and an ESP32 e-ink beach UV index meter with its full Arduino code.',
+    'Things Ryan Sweeney has designed to be made: an indoor ice ax cut from a single 12 × 24 in sheet, and an ESP32 e-ink beach UV index meter with its 3D CAD and full Arduino code.',
 };
 
 export default function CadPage() {

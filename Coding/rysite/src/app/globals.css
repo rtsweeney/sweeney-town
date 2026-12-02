@@ -3697,6 +3697,155 @@ a {
   font-size: 0.85em;
 }
 
+/* The enclosure in 3D (src/components/CadViewer.tsx) */
+.uvm-cad {
+  margin-bottom: 3.5rem;
+  scroll-margin-top: calc(var(--nav-height) + 1rem);
+}
+
+.uvm-cad-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem 1.5rem;
+  margin-top: 1rem;
+}
+
+.cadv-stage {
+  position: relative;
+  height: clamp(340px, 62vh, 580px);
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 70% 60% at 50% 38%, #ffffff 0%, rgba(255, 255, 255, 0) 70%),
+    linear-gradient(180deg, #f3f3f7 0%, #e4e5ec 100%);
+  border: 1px solid rgba(26, 26, 46, 0.08);
+  border-radius: var(--radius-lg);
+  touch-action: none; /* the canvas takes drags and pinches */
+}
+
+.cadv-stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+
+.cadv-stage canvas:active {
+  cursor: grabbing;
+}
+
+.cadv-status {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  text-align: center;
+  font-size: 0.92rem;
+  color: var(--text-soft);
+}
+
+.cadv-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  margin-top: 0.85rem;
+}
+
+.cadv-explode {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex: 1 1 220px;
+  max-width: 420px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.cadv-explode input {
+  flex: 1;
+  min-width: 0;
+  accent-color: #d0121f;
+}
+
+.cadv-reset {
+  padding: 0.45rem 0.95rem;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  background: var(--surface-raised);
+  border: 1px solid rgba(26, 26, 46, 0.14);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.cadv-reset:hover:not(:disabled) {
+  border-color: var(--accent-primary);
+}
+
+.cadv-reset:disabled,
+.cadv-explode input:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.cadv-legend {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.5rem;
+}
+
+.cadv-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  color: var(--text-soft);
+}
+
+.cadv-legend strong {
+  display: block;
+  color: var(--text-primary);
+}
+
+.cadv-swatch {
+  flex: none;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 50%;
+  background: var(--swatch);
+  border: 1px solid rgba(26, 26, 46, 0.18);
+}
+
+/* Translucent: the colour over a checkerboard, so it reads as see-through. */
+.cadv-swatch-clear {
+  background:
+    linear-gradient(color-mix(in srgb, var(--swatch) 55%, transparent), color-mix(in srgb, var(--swatch) 55%, transparent)),
+    repeating-conic-gradient(#d9dbe3 0 25%, #ffffff 0 50%) 0 0 / 0.5rem 0.5rem;
+}
+
+.cadv-swatch-metal {
+  background: linear-gradient(135deg, #f4f5f7 0%, var(--swatch) 45%, #8d9097 70%, #e6e7ea 100%);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* Code listing */
 .code-pre {
   max-height: 70vh;
@@ -3736,6 +3885,13 @@ a {
 .tok-comment { color: #9a9ab6; font-style: italic; }
 .tok-string { color: #f6c177; }
 .tok-pp { color: #c4a7e7; }
+
+@media (max-width: 640px) {
+  /* Shorter on phones, so a thumb scrolling the page has room to miss the model. */
+  .cadv-stage {
+    height: clamp(300px, 52vh, 420px);
+  }
+}
 
 @media (max-width: 900px) {
   .uvm-screens {

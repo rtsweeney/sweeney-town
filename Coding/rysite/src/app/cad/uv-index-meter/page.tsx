@@ -1,19 +1,21 @@
 import type { Metadata } from 'next';
 import Breadcrumb from '@/components/Breadcrumb';
+import CadViewerLoader from '@/components/CadViewerLoader';
 import CodeBlock from '@/components/CodeBlock';
 import EinkScreen from '@/components/EinkScreen';
 import Footer from '@/components/Footer';
 import { UV_METER_COMMIT, UV_METER_REPO } from '@/lib/builds';
+import { UV_METER_CAD, UV_METER_GLB, UV_METER_STEP_ZIP } from '@/lib/uvMeterCad';
 // The same file the download link serves (next.config.mjs imports .ino as text).
 import firmware from '../../../../public/code/uv-index-meter/uv_meter_v1_1.ino';
 
 export const metadata: Metadata = {
-  title: 'Beach UV Index Meter — ESP32 + E-ink, with Code | Sweeney Town',
+  title: 'Beach UV Index Meter — ESP32 + E-ink, with 3D CAD and Code | Sweeney Town',
   description:
-    'An ESP32 Feather, a tri-color e-ink screen and an AS7331 UV sensor that estimate the UV index every 30 seconds, show it in a pair of aviators and track your sun dose. Full Arduino code to read and download.',
+    'An ESP32 Feather, a tri-color e-ink screen and an AS7331 UV sensor that estimate the UV index every 30 seconds, show it in a pair of aviators and track your sun dose. Spin the sealed enclosure in 3D, download its STEP, and read the full Arduino code.',
   openGraph: {
     title: 'Beach UV Index Meter — ESP32 + E-ink',
-    description: 'A sun-dose tracker for the beach, with the full ESP32 Arduino sketch.',
+    description: 'A sun-dose tracker for the beach, with its 3D CAD and the full ESP32 Arduino sketch.',
     type: 'website',
   },
 };
@@ -53,6 +55,37 @@ export default function UvIndexMeterPage() {
             show it in a pair of aviators, and keep a running sun dose while you&apos;re on the sand.
           </p>
         </div>
+
+        <section id="cad" className="uvm-cad" aria-labelledby="uvm-cad-title">
+          <h2 id="uvm-cad-title" className="sr-only">The enclosure in 3D</h2>
+          <CadViewerLoader model={UV_METER_CAD} />
+          <div className="uvm-cad-foot">
+            <ul className="cadv-legend" aria-label="Materials">
+              {Object.entries(UV_METER_CAD.appearances).map(([key, a]) => (
+                <li key={key}>
+                  <span
+                    className={`cadv-swatch${a.opacity < 1 ? ' cadv-swatch-clear' : ''}${a.metalness > 0.5 ? ' cadv-swatch-metal' : ''}`}
+                    style={{ '--swatch': a.color } as React.CSSProperties}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    <strong>{a.label}</strong>
+                    {a.note}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <div className="uvm-code-actions">
+              <a href={UV_METER_STEP_ZIP} download className="btn btn-primary">Download STEP (.zip, 0.6 MB)</a>
+              <a href={UV_METER_GLB} download className="btn btn-secondary">.glb with colors</a>
+            </div>
+          </div>
+          <p className="uvm-note">
+            Seven parts: a two-piece shell, a cradle that holds the quartz UV window, three lip gaskets that seal
+            the shell, the screen and the quartz, and a plug for the USB port. The STEP has all seven; the
+            screws are stock hardware, added here so you can see where they go.
+          </p>
+        </section>
 
         <section className="uvm-screens" aria-label="The meter's main screen at three UV levels">
           {SCREENS.map((s) => <EinkScreen key={s.uvi} uvi={s.uvi} caption={s.caption} />)}

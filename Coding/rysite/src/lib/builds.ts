@@ -39,10 +39,11 @@ export const BUILDS: BuildEntry[] = [
     name: 'Beach UV Index Meter',
     kind: 'Electronics',
     tagline: 'Knows when you’re cooked.',
-    tags: ['ESP32', 'E-ink', 'Deep sleep', 'Arduino C++'],
+    tags: ['ESP32', 'E-ink', 'Deep sleep', 'Arduino C++', 'STEP'],
     accent: 'gold',
     href: '/cad/uv-index-meter',
     links: [
+      { label: 'Spin the CAD in 3D', href: '/cad/uv-index-meter#cad' },
       { label: 'Read the code', href: '/cad/uv-index-meter#code' },
       { label: 'GitHub', href: UV_METER_REPO, external: true },
     ],

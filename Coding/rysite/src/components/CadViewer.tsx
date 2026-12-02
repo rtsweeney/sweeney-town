@@ -1,0 +1,364 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import type { CadAppearance, CadModel, CadPart } from '@/lib/uvMeterCad';
+
+/** How much a translucent surface firms up toward its silhouette, as real tinted resin does. */
+const RIM = 0.75;
+
+// Draw order. Opaque parts (the screws) go first, as always. Then every translucent
+// surface multiplies the picture by its tint: multiplying commutes, so these need no
+// sorting. Then the surfaces' reflections: parts that sit inside others first, writing
+// depth, so the shells around them blend over them instead of hiding them.
+const ORDER_TINT = 1;
+const ORDER_INNER = 2;
+const ORDER_OUTER = 3;
+
+/** The filter pass: background × tint, per surface crossed. */
+function makeTint(a: CadAppearance): THREE.Material {
+  return new THREE.MeshBasicMaterial({
+    color: a.tint,
+    blending: THREE.MultiplyBlending,
+    premultipliedAlpha: true,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    toneMapped: false,
+  });
+}
+
+/** The surface pass: colour, clearcoat reflections, and a Fresnel rim on translucent parts. */
+function makeSurface(a: CadAppearance, inner: boolean): THREE.Material {
+  const m = new THREE.MeshPhysicalMaterial({
+    color: a.color,
+    metalness: a.metalness,
+    roughness: a.roughness,
+    clearcoat: a.clearcoat,
+    clearcoatRoughness: 0.08,
+  });
+  if (a.opacity < 1) {
+    m.transparent = true;
+    m.opacity = a.opacity;
+    m.side = THREE.DoubleSide; // three draws back faces, then front faces
+    m.depthWrite = inner;
+    // Fresnel opacity: facing you it's as clear as `opacity`; edge-on it's nearly solid.
+    m.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `{
+          float facing = abs( dot( normal, normalize( vViewPosition ) ) );
+          diffuseColor.a = mix( diffuseColor.a, 1.0, ${RIM.toFixed(2)} * pow( 1.0 - facing, 3.0 ) );
+        }
+        #include <opaque_fragment>`,
+      );
+    };
+  }
+  return m;
+}
+
+/** The stage: a soft light-grey sweep, brightest just above the model (matches .cadv-stage). */
+function makeBackdrop(): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d')!;
+  const lin = g.createLinearGradient(0, 0, 0, 256);
+  lin.addColorStop(0, '#f3f3f7');
+  lin.addColorStop(1, '#e4e5ec');
+  g.fillStyle = lin;
+  g.fillRect(0, 0, 256, 256);
+  const rad = g.createRadialGradient(128, 97, 0, 128, 97, 150);
+  rad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+  rad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  g.fillStyle = rad;
+  g.fillRect(0, 0, 256, 256);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** A soft round shadow to stand the model on: cheaper and calmer than real shadow maps. */
+function makeContactShadow(): THREE.Mesh {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grad.addColorStop(0, 'rgba(20, 8, 12, 0.34)');
+  grad.addColorStop(0.55, 'rgba(20, 8, 12, 0.12)');
+  grad.addColorStop(1, 'rgba(20, 8, 12, 0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(1, 1),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }),
+  );
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.renderOrder = -1;
+  return mesh;
+}
+
+interface Placed {
+  mesh: THREE.Mesh;
+  base: THREE.Vector3;
+  explode: THREE.Vector3;
+  /** Geometry bounds, mm, about the mesh's own origin. */
+  box: THREE.Box3;
+}
+
+type Status = 'loading' | 'ready' | 'error';
+
+export default function CadViewer({ model }: { model: CadModel }) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const applyRef = useRef<((t: number) => void) | null>(null);
+  const resetRef = useRef<(() => void) | null>(null);
+  const [status, setStatus] = useState<Status>('loading');
+  const [explode, setExplode] = useState(0);
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    // Opaque, with the backdrop drawn in WebGL: a multiply needs real pixels to filter.
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    renderer.domElement.setAttribute('role', 'img');
+    renderer.domElement.setAttribute('aria-label', model.label);
+    host.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const backdrop = makeBackdrop();
+    scene.background = backdrop;
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const room = new RoomEnvironment();
+    const env = pmrem.fromScene(room, 0.03).texture;
+    scene.environment = env;
+    const key = new THREE.DirectionalLight(0xffffff, 1.6);
+    key.position.set(60, 140, 90);
+    scene.add(key, new THREE.HemisphereLight(0xffffff, 0x442233, 0.5));
+
+    const camera = new THREE.PerspectiveCamera(28, 1, 1, 5000);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.autoRotate = !reduceMotion;
+    controls.autoRotateSpeed = 0.7;
+    controls.addEventListener('start', () => { controls.autoRotate = false; });
+
+    const shadow = makeContactShadow();
+    scene.add(shadow);
+
+    const placed: Placed[] = [];
+    const viewDir = new THREE.Vector3(...model.view).normalize();
+    let fitDist = 1;
+    let explodeNow = 0;
+    let dirty = true;
+
+    // Bounds of the layout at explode t: for centring, fitting and the shadow.
+    const layoutBox = (t: number) => {
+      const all = new THREE.Box3();
+      const b = new THREE.Box3();
+      for (const p of placed) {
+        b.copy(p.box).translate(p.base).translate(p.explode.clone().multiplyScalar(t));
+        all.union(b);
+      }
+      return all;
+    };
+
+    const distanceToFit = (box: THREE.Box3) => {
+      const r = box.getBoundingSphere(new THREE.Sphere()).radius;
+      const vfov = THREE.MathUtils.degToRad(camera.fov) / 2;
+      const hfov = Math.atan(Math.tan(vfov) * camera.aspect);
+      return (r / Math.sin(Math.min(vfov, hfov))) * 1.0;
+    };
+
+    const apply = (t: number) => {
+      for (const p of placed) p.mesh.position.copy(p.base).addScaledVector(p.explode, t);
+      const box = layoutBox(t);
+      const centre = box.getCenter(new THREE.Vector3());
+      // Keep the visitor's own zoom and angle; follow the model's centre and size.
+      const zoom = camera.position.distanceTo(controls.target) / fitDist;
+      const dir = camera.position.clone().sub(controls.target).normalize();
+      fitDist = distanceToFit(box);
+      controls.target.copy(centre);
+      camera.position.copy(centre).addScaledVector(dir, fitDist * zoom);
+      const size = box.getSize(new THREE.Vector3());
+      shadow.position.set(centre.x, box.min.y - 0.4, centre.z);
+      shadow.scale.set(size.x * 1.5, size.z * 1.5, 1);
+      dirty = true;
+    };
+
+    const reset = () => {
+      const box = layoutBox(0);
+      for (const p of placed) p.mesh.position.copy(p.base);
+      fitDist = distanceToFit(box);
+      controls.target.copy(box.getCenter(new THREE.Vector3()));
+      camera.position.copy(controls.target).addScaledVector(viewDir, fitDist);
+      controls.update();
+      const size = box.getSize(new THREE.Vector3());
+      shadow.position.set(controls.target.x, box.min.y - 0.4, controls.target.z);
+      shadow.scale.set(size.x * 1.5, size.z * 1.5, 1);
+      dirty = true;
+    };
+
+    const resize = () => {
+      const w = host.clientWidth;
+      const h = host.clientHeight;
+      if (!w || !h) return;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      if (placed.length) {
+        // Hold the zoom the visitor chose while the frame changes shape.
+        const zoom = camera.position.distanceTo(controls.target) / fitDist;
+        const box = layoutBox(explodeNow);
+        fitDist = distanceToFit(box);
+        const dir = camera.position.clone().sub(controls.target).normalize();
+        camera.position.copy(controls.target).addScaledVector(dir, fitDist * zoom);
+      }
+      dirty = true;
+    };
+
+    const rules = (name: string): CadPart | undefined => model.parts.find((p) => name.startsWith(p.match));
+    const materials = new Map<string, THREE.Material>();
+    const scaled = new Set<THREE.BufferGeometry>();
+    let disposed = false;
+
+    new GLTFLoader().load(
+      model.src,
+      (gltf) => {
+        if (disposed) return;
+        const meshes: THREE.Mesh[] = [];
+        gltf.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
+        for (const mesh of meshes) {
+          const rule = rules(mesh.name);
+          const look = model.appearances[rule?.appearance ?? ''];
+          if (!rule || !look) continue;
+          // glTF is in metres; work in millimetres, like the CAD. (The screw geometry is shared.)
+          if (!scaled.has(mesh.geometry)) {
+            mesh.geometry.scale(1000, 1000, 1000);
+            mesh.geometry.computeBoundingBox();
+            scaled.add(mesh.geometry);
+          }
+          mesh.position.multiplyScalar(1000);
+          const matKey = `${rule.appearance}:${rule.inner ? 'in' : 'out'}`;
+          if (!materials.has(matKey)) materials.set(matKey, makeSurface(look, !!rule.inner));
+          mesh.material = materials.get(matKey)!;
+          if (look.tint) {
+            const tintKey = `${rule.appearance}:tint`;
+            if (!materials.has(tintKey)) materials.set(tintKey, makeTint(look));
+            const tint = new THREE.Mesh(mesh.geometry, materials.get(tintKey)!);
+            tint.renderOrder = ORDER_TINT;
+            mesh.add(tint); // rides along when the part explodes
+            mesh.renderOrder = rule.inner ? ORDER_INNER : ORDER_OUTER;
+          }
+          placed.push({
+            mesh,
+            base: mesh.position.clone(),
+            explode: new THREE.Vector3(...rule.explode),
+            box: mesh.geometry.boundingBox!.clone(),
+          });
+        }
+        // Centre the assembled model on the origin so it turns about its middle.
+        const centre = layoutBox(0).getCenter(new THREE.Vector3());
+        for (const p of placed) p.base.sub(centre);
+        gltf.scene.updateMatrixWorld(true);
+        scene.add(gltf.scene);
+        resize();
+        reset();
+        applyRef.current = (t) => { explodeNow = t; apply(t); };
+        resetRef.current = () => {
+          explodeNow = 0;
+          setExplode(0);
+          reset();
+        };
+        setStatus('ready');
+      },
+      undefined,
+      () => { if (!disposed) setStatus('error'); },
+    );
+
+    let visible = true;
+    const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; });
+    io.observe(host);
+    const ro = new ResizeObserver(resize);
+    ro.observe(host);
+    controls.addEventListener('change', () => { dirty = true; });
+
+    let raf = 0;
+    const loop = () => {
+      raf = requestAnimationFrame(loop);
+      if (!visible) return;
+      controls.update();
+      if (dirty) {
+        renderer.render(scene, camera);
+        dirty = false;
+      }
+    };
+    loop();
+
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(raf);
+      io.disconnect();
+      ro.disconnect();
+      controls.dispose();
+      applyRef.current = null;
+      resetRef.current = null;
+      scene.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh) {
+          m.geometry.dispose();
+          const mats = Array.isArray(m.material) ? m.material : [m.material];
+          mats.forEach((mat) => {
+            (mat as THREE.MeshBasicMaterial).map?.dispose();
+            mat.dispose();
+          });
+        }
+      });
+      env.dispose();
+      backdrop.dispose();
+      room.dispose();
+      pmrem.dispose();
+      renderer.dispose();
+      renderer.domElement.remove();
+    };
+  }, [model]);
+
+  return (
+    <div className="cadv">
+      <div ref={hostRef} className="cadv-stage">
+        {status !== 'ready' && (
+          <p className="cadv-status" role="status">
+            {status === 'loading' ? 'Loading the model…' : 'The 3D model didn’t load. The STEP download below still works.'}
+          </p>
+        )}
+      </div>
+      <div className="cadv-controls">
+        <label className="cadv-explode">
+          <span>Explode</span>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.01}
+            value={explode}
+            disabled={status !== 'ready'}
+            onChange={(e) => {
+              const t = Number(e.target.value);
+              setExplode(t);
+              applyRef.current?.(t);
+            }}
+          />
+        </label>
+        <button type="button" className="cadv-reset" disabled={status !== 'ready'} onClick={() => resetRef.current?.()}>
+          Reset view
+        </button>
+      </div>
+    </div>
+  );
+}
