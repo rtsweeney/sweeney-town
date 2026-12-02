@@ -54,6 +54,9 @@ PBR = {  # kind: (metallic, roughness)
     "black": (0.0, 0.55), "plastic": (0.0, 0.5), "matte": (0.0, 0.85), "rubber": (0.0, 0.75),
 }
 
+# The FeatherWing's e-paper active area (50 x 25 mm, flat, facing +Z) is this colour in Onshape.
+EPAPER = "#cccccc"
+
 # The button, as the real one (EJ16-211A): stainless head, body and nut; blue terminal base;
 # a black O-ring under the bezel. Its Onshape model is one plain colour.
 STAINLESS, BUTTON_BLUE, RUBBER = "#c9ccd2", "#2d64c8", "#1c1c1e"
@@ -230,6 +233,15 @@ def main():
         for (kind, col), g in sorted(groups.items()):
             if kind == "glass":
                 mat = glb.material("int_quartz", col, 0.0, 0.05, alpha=0.2, double=True)
+            elif node == "int_eink_featherwing" and col == EPAPER:
+                # The e-paper's active area: its own material, with texture coordinates
+                # (u across, v up the panel) so the site can draw the firmware's screens on it.
+                mat = glb.material("int_eink_screen", "#e9e7df", 0.0, 0.9)
+                pos = g[0]
+                lo, hi = pos.min(axis=0), pos.max(axis=0)
+                uv = np.stack([(pos[:, 0] - lo[0]) / (hi[0] - lo[0]), (pos[:, 1] - lo[1]) / (hi[1] - lo[1])], axis=1)
+                prims.append((*g, mat, uv))
+                continue
             else:
                 mat = glb.material(f"int_{kind}_{col[1:]}", col, *PBR[kind])
             prims.append((*g, mat))

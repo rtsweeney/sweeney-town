@@ -3673,6 +3673,35 @@ a {
   gap: 1.25rem;
 }
 
+.uvm-more {
+  margin-top: 2.75rem;
+}
+
+.uvm-more .home-h2 {
+  margin-bottom: 0.35rem;
+}
+
+.uvm-more-lede {
+  margin-bottom: 1.25rem;
+  font-size: 0.95rem;
+  color: var(--text-secondary);
+}
+
+.uvm-more-screens {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem 1.25rem;
+  max-width: 860px;
+}
+
+@media (max-width: 700px) {
+  .uvm-more-screens {
+    grid-template-columns: 1fr;
+    max-width: 440px;
+    margin: 0 auto;
+  }
+}
+
 .uvm-note {
   max-width: 46rem;
   margin: 1.1rem auto 0;

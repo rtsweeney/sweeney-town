@@ -5,6 +5,19 @@ import CodeBlock from '@/components/CodeBlock';
 import EinkScreen from '@/components/EinkScreen';
 import Footer from '@/components/Footer';
 import { UV_METER_COMMIT, UV_METER_REPO } from '@/lib/builds';
+import {
+  DEMO_CHANNELS,
+  DEMO_CHART,
+  DEMO_DOSE,
+  DEMO_HISTORY,
+  EINK_H,
+  EINK_W,
+  aviatorsScreen,
+  channelsScreen,
+  chargeScreen,
+  chartScreen,
+  summaryScreen,
+} from '@/lib/eink';
 import { UV_METER_CAD, UV_METER_GLB, UV_METER_STEP_ZIP } from '@/lib/uvMeterCad';
 // The same file the download link serves (next.config.mjs imports .ino as text).
 import firmware from '../../../../public/code/uv-index-meter/uv_meter_v1_1.ino';
@@ -22,6 +35,46 @@ export const metadata: Metadata = {
 
 const FILE = 'uv_meter_v1_1.ino';
 const DOWNLOAD = `/code/uv-index-meter/${FILE}`;
+
+/** The model, with the firmware's three main screens on its e-paper: click its button to step through them. */
+const CAD = {
+  ...UV_METER_CAD,
+  display: {
+    material: 'int_eink_screen',
+    width: EINK_W,
+    height: EINK_H,
+    inks: ['#ecebe4', '#22221f', '#b7322c'] as [string, string, string],
+    press: 'int_button_16mm',
+    screens: [
+      { ...aviatorsScreen(6.8), label: 'the aviators, at a UV index of 6.8' },
+      { ...channelsScreen(DEMO_CHANNELS), label: 'the UV channels against their records' },
+      { ...chartScreen(DEMO_CHART, DEMO_DOSE), label: 'the chart of the afternoon and the sun dose' },
+    ],
+  },
+};
+
+const MORE_SCREENS = [
+  {
+    screen: channelsScreen(DEMO_CHANNELS),
+    label: 'The channels screen: UVA 5500, UVB 184 and UVC 3 microwatts per square centimetre, each as a bar against its record',
+    caption: 'Press: UVA, UVB and UVC, each against its all-time record. UVB, the band that burns, in red.',
+  },
+  {
+    screen: chartScreen(DEMO_CHART, DEMO_DOSE),
+    label: `The chart screen: three hours of UV index, peaking near 9 with a dip for a cloud, ${DEMO_DOSE.toFixed(1)} UVI-hours so far`,
+    caption: 'Press again: the UV index since you turned it on (up to 6.5 h), the UVI-7 line, and your dose.',
+  },
+  {
+    screen: summaryScreen(DEMO_HISTORY),
+    label: `The session screen: ${DEMO_DOSE.toFixed(1)} UVI-hours today, with bars for the last five sessions`,
+    caption: 'Hold the button: the session is saved, next to your last five.',
+  },
+  {
+    screen: chargeScreen(),
+    label: 'The low battery screen: a nearly empty battery and the words charge me',
+    caption: 'Below 3.5 V it saves the session and asks for a charge.',
+  },
+];
 
 const SCREENS = [
   { uvi: 2.4, caption: 'UV 2.4: clear lenses' },
@@ -64,7 +117,7 @@ export default function UvIndexMeterPage() {
 
         <section id="cad" className="uvm-cad" aria-labelledby="uvm-cad-title">
           <h2 id="uvm-cad-title" className="sr-only">The enclosure in 3D</h2>
-          <CadViewerLoader model={UV_METER_CAD} />
+          <CadViewerLoader model={CAD} />
           <div className="uvm-cad-foot">
             <ul className="cadv-legend" aria-label="Materials">
               {Object.entries(UV_METER_CAD.appearances).map(([key, a]) => (
@@ -90,12 +143,24 @@ export default function UvIndexMeterPage() {
             A two-piece shell sealed by three lip gaskets, with a cradle that clamps the fused-quartz window
             the UV sensor looks through, and a plug for the USB port. Inside, the Feather and its e-ink
             FeatherWing hang from the lid, the AS7331 sits under the quartz, and the LiPo lies on the floor.
-            Explode it to see each part.
+            Explode it to see each part, or click the button on top to change screens, just as a short press
+            does.
           </p>
         </section>
 
         <section className="uvm-screens" aria-label="The meter's main screen at three UV levels">
           {SCREENS.map((s) => <EinkScreen key={s.uvi} uvi={s.uvi} caption={s.caption} />)}
+        </section>
+        <section className="uvm-more" aria-labelledby="uvm-more-title">
+          <h2 id="uvm-more-title" className="home-h2">Every other screen</h2>
+          <p className="uvm-more-lede">
+            The same afternoon at the beach, three hours of it, ending at UV 6.8 as in the middle pair of aviators.
+          </p>
+          <div className="uvm-more-screens">
+            {MORE_SCREENS.map((s) => (
+              <EinkScreen key={s.caption} screen={s.screen} label={s.label} caption={s.caption} />
+            ))}
+          </div>
         </section>
         <p className="uvm-note">
           These are drawn by a port of the firmware&apos;s own drawing code, not mock-ups: the same lens
