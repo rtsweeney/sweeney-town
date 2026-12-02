@@ -4,7 +4,7 @@ Sound-reactive, full-screen visuals for the TV at a party. Open
 `party.html`, click once to start, and leave it running. Plain ES modules,
 no build step, no dependencies.
 
-On the site it lives at `/projects/reactive-fun-backgrounds/party-mode`
+On the site it lives at `/reactive-fun-backgrounds/party-mode`
 (embedded) and `/visuals/reactive-fun-backgrounds/party.html` (full screen,
 which is what you want on a TV).
 
