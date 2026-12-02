@@ -77,6 +77,39 @@ function makeSurface(a: CadAppearance, inner: boolean, map: THREE.Texture | null
   return m;
 }
 
+/** Paint one screen (pixel-run path data) into a canvas, `scale` canvas pixels per screen pixel. */
+function paintScreen(
+  canvas: HTMLCanvasElement,
+  d: NonNullable<CadModel['display']>,
+  screen: NonNullable<CadModel['display']>['screens'][number],
+  scale = 4,
+) {
+  canvas.width = d.width * scale;
+  canvas.height = d.height * scale;
+  const g = canvas.getContext('2d')!;
+  const [paper, ink, red] = d.inks;
+  g.imageSmoothingEnabled = false;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.fillStyle = paper;
+  g.fillRect(0, 0, canvas.width, canvas.height);
+  g.setTransform(scale, 0, 0, scale, 0, 0);
+  if (screen.dither) {
+    // One inked pixel in every two, anchored at x = 0, as the firmware's lens shading.
+    const tile = document.createElement('canvas');
+    tile.width = 2;
+    tile.height = 1;
+    const t = tile.getContext('2d')!;
+    t.fillStyle = ink;
+    t.fillRect(0, 0, 1, 1);
+    g.fillStyle = g.createPattern(tile, 'repeat')!;
+    g.fill(new Path2D(screen.dither));
+  }
+  g.fillStyle = ink;
+  g.fill(new Path2D(screen.black));
+  g.fillStyle = red;
+  g.fill(new Path2D(screen.red));
+}
+
 /** The stage: a soft light-grey sweep, brightest just above the model (matches .cadv-stage). */
 function makeBackdrop(): THREE.Texture {
   const c = document.createElement('canvas');
@@ -138,6 +171,8 @@ export default function CadViewer({ model }: { model: CadModel }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const applyRef = useRef<((t: number) => void) | null>(null);
   const resetRef = useRef<(() => void) | null>(null);
+  const pressRef = useRef<(() => void) | null>(null);
+  const [screenIdx, setScreenIdx] = useState(0);
   const [status, setStatus] = useState<Status>('loading');
   const [explode, setExplode] = useState(0);
 
@@ -177,6 +212,8 @@ export default function CadViewer({ model }: { model: CadModel }) {
     scene.add(shadow);
 
     const placed: Placed[] = [];
+    let screenTex: THREE.CanvasTexture | null = null;
+    let pressTargets: THREE.Object3D[] = [];
     const viewDir = new THREE.Vector3(...model.view).normalize();
     let fitDist = 1;
     let explodeNow = 0;
@@ -322,6 +359,39 @@ export default function CadViewer({ model }: { model: CadModel }) {
         for (const p of placed) p.base.sub(centre);
         gltf.scene.updateMatrixWorld(true);
         scene.add(gltf.scene);
+
+        // The screen: the firmware's screens, painted onto the e-paper.
+        const display = model.display;
+        if (display) {
+          const canvas = document.createElement('canvas');
+          let shown = 0;
+          paintScreen(canvas, display, display.screens[0]);
+          screenTex = new THREE.CanvasTexture(canvas);
+          screenTex.colorSpace = THREE.SRGBColorSpace;
+          screenTex.anisotropy = 8;
+          const paper = new THREE.MeshStandardMaterial({ map: screenTex, roughness: 0.9, metalness: 0 });
+          gltf.scene.traverse((o) => {
+            const m = o as THREE.Mesh;
+            if (m.isMesh && (m.material as THREE.Material).name === display.material) m.material = paper;
+          });
+          const button = display.press ? placed.find((p) => p.node.name.startsWith(display.press!)) : undefined;
+          if (button) pressTargets = meshesOf(button.node);
+          pressRef.current = () => {
+            shown = (shown + 1) % display.screens.length;
+            paintScreen(canvas, display, display.screens[shown]);
+            screenTex!.needsUpdate = true;
+            setScreenIdx(shown);
+            if (button) {
+              // A short press: the button dips a millimetre and comes back.
+              button.node.position.y -= 1;
+              setTimeout(() => {
+                button.node.position.copy(button.base).addScaledVector(button.explode, explodeNow);
+                dirty = true;
+              }, 140);
+            }
+            dirty = true;
+          };
+        }
         resize();
         reset();
         applyRef.current = (t) => { explodeNow = t; apply(t); };
@@ -342,6 +412,29 @@ export default function CadViewer({ model }: { model: CadModel }) {
     const ro = new ResizeObserver(resize);
     ro.observe(host);
     controls.addEventListener('change', () => { dirty = true; });
+
+    // Clicking the model's button presses it (a click, not the end of a drag).
+    const ray = new THREE.Raycaster();
+    const ndc = new THREE.Vector2();
+    const overButton = (e: PointerEvent) => {
+      if (!pressTargets.length) return false;
+      const r = renderer.domElement.getBoundingClientRect();
+      ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      ray.setFromCamera(ndc, camera);
+      return ray.intersectObjects(pressTargets, false).length > 0;
+    };
+    let downAt: [number, number] | null = null;
+    const onDown = (e: PointerEvent) => { downAt = [e.clientX, e.clientY]; };
+    const onUp = (e: PointerEvent) => {
+      if (downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 5 && overButton(e)) pressRef.current?.();
+      downAt = null;
+    };
+    const onMove = (e: PointerEvent) => {
+      if (e.buttons === 0) renderer.domElement.style.cursor = overButton(e) ? 'pointer' : '';
+    };
+    renderer.domElement.addEventListener('pointerdown', onDown);
+    renderer.domElement.addEventListener('pointerup', onUp);
+    renderer.domElement.addEventListener('pointermove', onMove);
 
     let raf = 0;
     const loop = () => {
@@ -379,6 +472,11 @@ export default function CadViewer({ model }: { model: CadModel }) {
       textures.forEach((t) => t.dispose());
       room.dispose();
       pmrem.dispose();
+      screenTex?.dispose();
+      pressRef.current = null;
+      renderer.domElement.removeEventListener('pointerdown', onDown);
+      renderer.domElement.removeEventListener('pointerup', onUp);
+      renderer.domElement.removeEventListener('pointermove', onMove);
       renderer.dispose();
       renderer.domElement.remove();
     };
@@ -410,9 +508,19 @@ export default function CadViewer({ model }: { model: CadModel }) {
             }}
           />
         </label>
+        {model.display && (
+          <button type="button" className="cadv-reset" disabled={status !== 'ready'} onClick={() => pressRef.current?.()}>
+            Press the button
+          </button>
+        )}
         <button type="button" className="cadv-reset" disabled={status !== 'ready'} onClick={() => resetRef.current?.()}>
           Reset view
         </button>
+        {model.display && (
+          <span className="sr-only" aria-live="polite">
+            {status === 'ready' ? `The screen shows ${model.display.screens[screenIdx].label}` : ''}
+          </span>
+        )}
       </div>
     </div>
   );

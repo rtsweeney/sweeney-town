@@ -46,8 +46,25 @@ export interface CadPart {
   inner?: boolean;
 }
 
+/**
+ * A screen on the model, drawn into a texture: the face whose GLB material is
+ * `material` (it needs texture coordinates). Each screen is pixel-run path data
+ * on a `width` × `height` grid, in three inks; `dither` is drawn as a 2 × 1
+ * one-pixel-on pattern. Clicking a node named `press`… steps to the next screen.
+ */
+export interface CadDisplay {
+  material: string;
+  width: number;
+  height: number;
+  screens: { black: string; red: string; dither: string; label: string }[];
+  /** Paper, black, red. */
+  inks: [string, string, string];
+  press?: string;
+}
+
 /** A model for src/components/CadViewer.tsx. */
 export interface CadModel {
+  display?: CadDisplay;
   src: string;
   /** Screen-reader description of the canvas. */
   label: string;
