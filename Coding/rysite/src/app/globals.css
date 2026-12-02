@@ -3545,35 +3545,124 @@ a {
   mix-blend-mode: multiply; /* the previews' white backdrop takes the card's tint */
 }
 
-.iceax-gallery {
+/* The Ice Ax's cut sheets (src/components/CutSheets.tsx): drawn to scale in mm */
+.cut-sheets {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
-  gap: 1rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem 2.5rem;
+  max-width: 780px;
+  margin: 0 auto;
 }
 
-.iceax-gallery figure {
+.cut-sheet-figure {
   margin: 0;
-  padding: 1rem;
-  text-align: center;
-  background: var(--surface-raised);
-  border: 1px solid rgba(26, 26, 46, 0.08);
-  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
 }
 
-.iceax-gallery img {
-  width: auto;
-  height: 220px;
+.cut-sheet {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 
-.iceax-gallery figcaption {
-  margin-top: 0.5rem;
+.cut-sheet-wood { --sheet-bg: #f8eedd; --sheet-edge: #b9976a; --part: #ddb989; --part-edge: #7a5a32; }
+.cut-sheet-aluminum { --sheet-bg: #f1f3f5; --sheet-edge: #9aa1a8; --part: #c5cbd1; --part-edge: #4f565d; }
+
+.cut-sheet-blank {
+  fill: var(--sheet-bg);
+  stroke: var(--sheet-edge);
+  stroke-width: 0.8;
+}
+
+.cut-sheet-part {
+  fill: var(--part);
+  stroke: var(--part-edge);
+  stroke-width: 0.6;
+  stroke-linejoin: round;
+}
+
+.cut-sheet-pocket {
+  fill: none;
+  stroke: var(--part-edge);
+  stroke-width: 0.6;
+  stroke-dasharray: 2.2 1.6;
+}
+
+.cut-sheet-dims line {
+  stroke: var(--text-muted);
+  stroke-width: 0.6;
+}
+
+.cut-sheet-dims text {
+  fill: var(--text-soft);
+  font-size: 11px;
+  text-anchor: middle;
+}
+
+.cut-sheet-figure figcaption {
   font-size: 0.86rem;
+  line-height: 1.5;
   color: var(--text-soft);
 }
 
-.iceax-gallery figcaption strong {
+.cut-sheet-figure figcaption strong {
   display: block;
+  margin-bottom: 0.15rem;
   color: var(--text-primary);
+}
+
+.cut-sheet-count {
+  display: inline-block;
+  white-space: nowrap;
+  margin-left: 0.35rem;
+  padding: 0.05rem 0.45rem;
+  font-size: 0.78rem;
+  font-weight: 650;
+  color: var(--text-secondary);
+  background: var(--surface);
+  border: 1px solid rgba(26, 26, 46, 0.1);
+  border-radius: 999px;
+}
+
+.cut-sheet-nest {
+  grid-column: 1 / -1;
+  font-size: 0.9rem;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.iceax-pair svg {
+  height: 190px;
+  width: auto;
+}
+
+.iceax-cad {
+  margin-bottom: 3.5rem;
+  scroll-margin-top: calc(var(--nav-height) + 1rem);
+}
+
+.iceax-sheets {
+  scroll-margin-top: calc(var(--nav-height) + 1rem);
+}
+
+.iceax-sheets .home-h2 {
+  margin-bottom: 0.4rem;
+}
+
+.iceax-sheets-lede {
+  max-width: 46rem;
+  margin-bottom: 1.75rem;
+  font-size: 0.95rem;
+  line-height: 1.65;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 520px) {
+  .cut-sheets {
+    gap: 1.25rem 1rem;
+  }
 }
 
 /* ── The UV meter's page ── */
@@ -3697,6 +3786,166 @@ a {
   font-size: 0.85em;
 }
 
+/* The enclosure in 3D (src/components/CadViewer.tsx) */
+.uvm-cad {
+  margin-bottom: 3.5rem;
+  scroll-margin-top: calc(var(--nav-height) + 1rem);
+}
+
+.uvm-cad-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem 1.5rem;
+  margin-top: 1rem;
+}
+
+.cadv-stage {
+  position: relative;
+  height: clamp(340px, 62vh, 580px);
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 70% 60% at 50% 38%, #ffffff 0%, rgba(255, 255, 255, 0) 70%),
+    linear-gradient(180deg, #f3f3f7 0%, #e4e5ec 100%);
+  border: 1px solid rgba(26, 26, 46, 0.08);
+  border-radius: var(--radius-lg);
+  touch-action: none; /* the canvas takes drags and pinches */
+}
+
+.cadv-stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+
+.cadv-stage canvas:active {
+  cursor: grabbing;
+}
+
+.cadv-status {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  text-align: center;
+  font-size: 0.92rem;
+  color: var(--text-soft);
+}
+
+.cadv-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  margin-top: 0.85rem;
+}
+
+.cadv-explode {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex: 1 1 220px;
+  max-width: 420px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.cadv-explode input {
+  flex: 1;
+  min-width: 0;
+  accent-color: #d0121f;
+}
+
+.cadv-reset {
+  padding: 0.45rem 0.95rem;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  background: var(--surface-raised);
+  border: 1px solid rgba(26, 26, 46, 0.14);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.cadv-reset:hover:not(:disabled) {
+  border-color: var(--accent-primary);
+}
+
+.cadv-reset:disabled,
+.cadv-explode input:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.cadv-legend {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.5rem;
+}
+
+.cadv-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  color: var(--text-soft);
+}
+
+.cadv-legend strong {
+  display: block;
+  color: var(--text-primary);
+}
+
+.cadv-swatch {
+  flex: none;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 50%;
+  background: var(--swatch);
+  border: 1px solid rgba(26, 26, 46, 0.18);
+}
+
+/* Translucent: the colour over a checkerboard, so it reads as see-through. */
+.cadv-swatch-clear {
+  background:
+    linear-gradient(color-mix(in srgb, var(--swatch) 55%, transparent), color-mix(in srgb, var(--swatch) 55%, transparent)),
+    repeating-conic-gradient(#d9dbe3 0 25%, #ffffff 0 50%) 0 0 / 0.5rem 0.5rem;
+}
+
+/* The Ice Ax's materials. */
+.cadv-swatch-wood { background: repeating-linear-gradient(100deg, #ebd2a6 0 3px, #d4ae78 3px 5px); }
+.cadv-swatch-aluminum { background: linear-gradient(135deg, #f4f6f8 0%, #c9ced3 50%, #e8ebee 100%); }
+.cadv-swatch-steel { background: linear-gradient(135deg, #eef0f2 0%, #a9aeb4 55%, #dfe2e5 100%); }
+.cadv-swatch-rubber { background: #26262a; }
+
+/* The electronics: a few of their real colours. */
+.cadv-swatch-native {
+  background: conic-gradient(#0b3767 0 35%, #c80000 0 55%, #ffc10e 0 70%, #2d64c8 0 85%, #282828 0);
+}
+
+.cadv-swatch-metal {
+  background: linear-gradient(135deg, #f4f5f7 0%, var(--swatch) 45%, #8d9097 70%, #e6e7ea 100%);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* Code listing */
 .code-pre {
   max-height: 70vh;
@@ -3736,6 +3985,13 @@ a {
 .tok-comment { color: #9a9ab6; font-style: italic; }
 .tok-string { color: #f6c177; }
 .tok-pp { color: #c4a7e7; }
+
+@media (max-width: 640px) {
+  /* Shorter on phones, so a thumb scrolling the page has room to miss the model. */
+  .cadv-stage {
+    height: clamp(300px, 52vh, 420px);
+  }
+}
 
 @media (max-width: 900px) {
   .uvm-screens {

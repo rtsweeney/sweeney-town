@@ -1,19 +1,21 @@
 import type { Metadata } from 'next';
 import Breadcrumb from '@/components/Breadcrumb';
+import CadViewerLoader from '@/components/CadViewerLoader';
 import CodeBlock from '@/components/CodeBlock';
 import EinkScreen from '@/components/EinkScreen';
 import Footer from '@/components/Footer';
 import { UV_METER_COMMIT, UV_METER_REPO } from '@/lib/builds';
+import { UV_METER_CAD, UV_METER_GLB, UV_METER_STEP_ZIP } from '@/lib/uvMeterCad';
 // The same file the download link serves (next.config.mjs imports .ino as text).
 import firmware from '../../../../public/code/uv-index-meter/uv_meter_v1_1.ino';
 
 export const metadata: Metadata = {
-  title: 'Beach UV Index Meter — ESP32 + E-ink, with Code | Sweeney Town',
+  title: 'Beach UV Index Meter — ESP32 + E-ink, with 3D CAD and Code | Sweeney Town',
   description:
-    'An ESP32 Feather, a tri-color e-ink screen and an AS7331 UV sensor that estimate the UV index every 30 seconds, show it in a pair of aviators and track your sun dose. Full Arduino code to read and download.',
+    'An ESP32 Feather, a tri-color e-ink screen and an AS7331 UV sensor that estimate the UV index every 30 seconds, show it in a pair of aviators and track your sun dose. Spin the sealed enclosure in 3D, download its STEP, and read the full Arduino code.',
   openGraph: {
     title: 'Beach UV Index Meter — ESP32 + E-ink',
-    description: 'A sun-dose tracker for the beach, with the full ESP32 Arduino sketch.',
+    description: 'A sun-dose tracker for the beach, with its 3D CAD and the full ESP32 Arduino sketch.',
     type: 'website',
   },
 };
@@ -27,10 +29,16 @@ const SCREENS = [
   { uvi: 9.6, caption: 'UV 9.6: red from 8, flames from 9' },
 ];
 
-const PARTS = [
-  { name: 'Adafruit ESP32 Feather V2', id: 5400, note: 'the brains, asleep most of the time' },
-  { name: '2.13" tri-color e-ink FeatherWing (SSD1680)', id: 4814, note: 'stacked on the Feather' },
-  { name: 'Adafruit AS7331 UV sensor', id: 6476, note: 'UVA, UVB and UVC, over STEMMA QT' },
+const adafruit = (id: number) => `https://www.adafruit.com/product/${id}`;
+
+const PARTS: { name: string; href?: string; note: string }[] = [
+  { name: 'Adafruit ESP32 Feather V2', href: adafruit(5400), note: 'the brains, asleep most of the time' },
+  { name: '2.13" tri-color e-ink FeatherWing (SSD1680)', href: adafruit(4814), note: 'stacked on the Feather' },
+  {
+    name: 'SparkFun AS7331 spectral UV sensor',
+    href: 'https://www.sparkfun.com/sparkfun-spectral-uv-sensor-as7331-qwiic.html',
+    note: 'UVA, UVB and UVC, over Qwiic, under a quartz window',
+  },
   { name: '2500 mAh LiPo', note: 'with a 3.5 V cutoff' },
   { name: 'IP67 push button', note: 'on GPIO 27, to wake it and change screens' },
 ];
@@ -54,6 +62,38 @@ export default function UvIndexMeterPage() {
           </p>
         </div>
 
+        <section id="cad" className="uvm-cad" aria-labelledby="uvm-cad-title">
+          <h2 id="uvm-cad-title" className="sr-only">The enclosure in 3D</h2>
+          <CadViewerLoader model={UV_METER_CAD} />
+          <div className="uvm-cad-foot">
+            <ul className="cadv-legend" aria-label="Materials">
+              {Object.entries(UV_METER_CAD.appearances).map(([key, a]) => (
+                <li key={key}>
+                  <span
+                    className={`cadv-swatch${a.native ? ' cadv-swatch-native' : a.opacity < 1 ? ' cadv-swatch-clear' : a.metalness > 0.5 ? ' cadv-swatch-metal' : ''}`}
+                    style={{ '--swatch': a.color } as React.CSSProperties}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    <strong>{a.label}</strong>
+                    {a.note}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <div className="uvm-code-actions">
+              <a href={UV_METER_STEP_ZIP} download className="btn btn-primary">Download STEP (.zip, 0.6 MB)</a>
+              <a href={UV_METER_GLB} download className="btn btn-secondary">.glb with colors</a>
+            </div>
+          </div>
+          <p className="uvm-note">
+            A two-piece shell sealed by three lip gaskets, with a cradle that clamps the fused-quartz window
+            the UV sensor looks through, and a plug for the USB port. Inside, the Feather and its e-ink
+            FeatherWing hang from the lid, the AS7331 sits under the quartz, and the LiPo lies on the floor.
+            Explode it to see each part.
+          </p>
+        </section>
+
         <section className="uvm-screens" aria-label="The meter's main screen at three UV levels">
           {SCREENS.map((s) => <EinkScreen key={s.uvi} uvi={s.uvi} caption={s.caption} />)}
         </section>
@@ -68,8 +108,8 @@ export default function UvIndexMeterPage() {
             <ul className="uvm-parts">
               {PARTS.map((p) => (
                 <li key={p.name}>
-                  {p.id ? (
-                    <a href={`https://www.adafruit.com/product/${p.id}`} target="_blank" rel="noopener noreferrer">{p.name}</a>
+                  {p.href ? (
+                    <a href={p.href} target="_blank" rel="noopener noreferrer">{p.name}</a>
                   ) : (
                     <span className="uvm-part-name">{p.name}</span>
                   )}

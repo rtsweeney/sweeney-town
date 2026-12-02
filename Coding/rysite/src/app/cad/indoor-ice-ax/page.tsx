@@ -1,25 +1,16 @@
 import type { Metadata } from 'next';
-import Image from 'next/image';
 import Breadcrumb from '@/components/Breadcrumb';
+import CadViewerLoader from '@/components/CadViewerLoader';
+import CutSheets from '@/components/CutSheets';
 import Footer from '@/components/Footer';
 import { ICE_AX_ZIP } from '@/lib/builds';
+import { ICE_AX_CAD, ICE_AX_GLB, ICE_AX_STEP_ZIP } from '@/lib/iceAxCad';
 
 export const metadata: Metadata = {
-  title: 'Indoor Ice Ax — SOLIDWORKS CAD | Sweeney Town',
+  title: 'Indoor Ice Ax — 3D CAD and Cut Sheets | Sweeney Town',
   description:
-    'An ice ax for training at the climbing gym, designed in SOLIDWORKS so all three plates nest in one 12 × 24 in sheet and bolt together with McMaster fasteners. Download the parts and assemblies.',
+    'An ice ax for training at the climbing gym: an aluminum center plate between two wooden outer plates, bolted with McMaster hardware. Spin it in 3D, see how a pair is cut from three 12 × 24 in sheets, and download the STEP and SOLIDWORKS files.',
 };
-
-const DIR = '/cad/indoor-ice-ax';
-const GRABCAD = 'https://grabcad.com/library/indoor-ice-axe-1';
-
-const VIEWS = [
-  { file: 'assembly.png', w: 172, h: 346, title: 'Assembled', note: 'Ice_Axe_Complete.SLDASM' },
-  { file: 'packing.png', w: 162, h: 344, title: 'Nested to cut', note: 'Packing_Config.SLDASM' },
-  { file: 'center-plate.png', w: 164, h: 337, title: 'Center plate', note: 'Ice_Axe.SLDPRT' },
-  { file: 'outer-left.png', w: 168, h: 338, title: 'Outer plate, left', note: 'Ice_Axe_-_Outer_Left.SLDPRT' },
-  { file: 'outer-right.png', w: 168, h: 337, title: 'Outer plate, right', note: 'Ice_Axe_-_Outer_Right.SLDPRT' },
-];
 
 export default function IndoorIceAxPage() {
   return (
@@ -33,39 +24,44 @@ export default function IndoorIceAxPage() {
             <span className="gradient-text">Indoor Ice Ax</span>
           </h1>
           <p className="section-subtitle" style={{ marginBottom: 0 }}>
-            An ice ax to use while rock climbing at the gym. Three plates sandwich together into the head and
-            shaft, and all three nest in exactly one 12&quot; &times; 24&quot; sheet, held together with McMaster
-            fasteners.
+            An ice ax to use while rock climbing at the gym. An aluminum plate, the pick and the spine, is
+            sandwiched between two wooden plates and bolted through with McMaster square head screws and flange
+            nuts. Every plate comes out of a 12&quot; &times; 24&quot; sheet.
           </p>
         </div>
 
-        <div className="iceax-gallery">
-          {VIEWS.map((v) => (
-            <figure key={v.file}>
-              <Image src={`${DIR}/${v.file}`} alt={`${v.title}: the SOLIDWORKS preview of ${v.note}`} width={v.w} height={v.h} />
-              <figcaption>
-                <strong>{v.title}</strong>
-                {v.note}
-              </figcaption>
-            </figure>
-          ))}
-        </div>
-        <p className="uvm-note">Images are the previews SOLIDWORKS saved inside each file.</p>
+        <section id="cad" className="iceax-cad" aria-labelledby="iceax-cad-title">
+          <h2 id="iceax-cad-title" className="sr-only">The ax in 3D</h2>
+          <CadViewerLoader model={ICE_AX_CAD} />
+          <div className="uvm-cad-foot">
+            <ul className="cadv-legend" aria-label="Materials">
+              {Object.entries(ICE_AX_CAD.appearances).map(([key, a]) => (
+                <li key={key}>
+                  <span className={`cadv-swatch cadv-swatch-${key}`} aria-hidden="true" />
+                  <span>
+                    <strong>{a.label}</strong>
+                    {a.note}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <div className="uvm-code-actions">
+              <a href={ICE_AX_STEP_ZIP} download className="btn btn-primary">Download STEP (.zip, 0.5 MB)</a>
+              <a href={ICE_AX_ZIP} download className="btn btn-secondary">SOLIDWORKS files</a>
+              <a href={ICE_AX_GLB} download className="btn btn-secondary">.glb</a>
+            </div>
+          </div>
+        </section>
 
-        <div className="uvm-code-head" style={{ marginTop: '3rem' }}>
-          <div>
-            <h2 className="home-h2">The CAD</h2>
-            <p className="uvm-code-meta">
-              Three parts and two assemblies (the axe, and the plates nested for cutting), native SOLIDWORKS.
-            </p>
-          </div>
-          <div className="uvm-code-actions">
-            <a href={ICE_AX_ZIP} download className="btn btn-primary">Download .zip (2.7 MB)</a>
-            <a href={GRABCAD} target="_blank" rel="noopener noreferrer" className="btn btn-secondary">
-              GrabCAD <span aria-hidden="true">&#8599;</span>
-            </a>
-          </div>
-        </div>
+        <section id="sheets" className="iceax-sheets" aria-labelledby="iceax-sheets-title">
+          <h2 id="iceax-sheets-title" className="home-h2">A pair from three sheets</h2>
+          <p className="iceax-sheets-lede">
+            All three plates share one outline, and two of them nest head to tail in a 12&quot; &times; 24&quot;
+            sheet. So a pair of axes is two sheets of ½&quot; wood, each giving one ax its left and right plates,
+            and one sheet of 0.090&quot; aluminum for both center plates. Drawn to scale from the CAD.
+          </p>
+          <CutSheets />
+        </section>
       </div>
 
       <Footer />
