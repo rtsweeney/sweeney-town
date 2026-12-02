@@ -1,15 +1,31 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import EinkScreen from '@/components/EinkScreen';
 import { CutSheetThumb } from '@/components/CutSheets';
 import type { BuildEntry, BuildLink } from '@/lib/builds';
 
-/** Each build's picture, by slug. */
+/**
+ * Each build's picture, by slug: renders of the CAD in its colours, made from the site's
+ * own 3D viewer by scripts/render-cad-cards.js (on white, so they take the card's tint).
+ */
 const VISUALS: Record<string, () => React.ReactNode> = {
-  'uv-index-meter': () => <EinkScreen uvi={9.6} />,
+  'uv-index-meter': () => (
+    <Image
+      className="build-render"
+      src="/cad/uv-index-meter/render.jpg"
+      alt="The UV index meter in 3D: a translucent red case with clear gaskets, a stainless button, and its e-ink screen showing UV 6.8 in a pair of aviators"
+      width={475}
+      height={436}
+    />
+  ),
   'indoor-ice-ax': () => (
     <div className="iceax-pair">
-      <Image src="/cad/indoor-ice-ax/assembly.png" alt="The Indoor Ice Ax assembled, from its SOLIDWORKS preview" width={172} height={346} />
+      <Image
+        className="build-render"
+        src="/cad/indoor-ice-ax/render.jpg"
+        alt="The Indoor Ice Ax in 3D: wooden outer plates around an aluminum center plate, with steel bolts and belting on the pick"
+        width={252}
+        height={486}
+      />
       <CutSheetThumb id="wood" />
     </div>
   ),
