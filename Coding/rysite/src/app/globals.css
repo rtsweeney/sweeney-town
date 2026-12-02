@@ -3539,10 +3539,15 @@ a {
   gap: 1.5rem;
 }
 
-.iceax-pair img {
+.build-visual .build-render {
   width: auto;
-  height: 190px;
-  mix-blend-mode: multiply; /* the previews' white backdrop takes the card's tint */
+  max-width: 100%;
+  height: 210px;
+  mix-blend-mode: multiply; /* the renders' white backdrop takes the card's tint */
+}
+
+.iceax-pair .build-render {
+  height: 200px;
 }
 
 /* The Ice Ax's cut sheets (src/components/CutSheets.tsx): drawn to scale in mm */

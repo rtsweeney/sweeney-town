@@ -180,6 +180,8 @@ export default function CadViewer({ model }: { model: CadModel }) {
     const host = hostRef.current;
     if (!host) return;
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // ?poster: a still on plain white, for the build cards' renders (scripts/render-cad-cards.js).
+    const poster = new URLSearchParams(window.location.search).has('poster');
 
     // Opaque, with the backdrop drawn in WebGL: a multiply needs real pixels to filter.
     const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -191,7 +193,7 @@ export default function CadViewer({ model }: { model: CadModel }) {
 
     const scene = new THREE.Scene();
     const backdrop = makeBackdrop();
-    scene.background = backdrop;
+    scene.background = poster ? new THREE.Color('#ffffff') : backdrop;
     const pmrem = new THREE.PMREMGenerator(renderer);
     const room = new RoomEnvironment();
     const env = pmrem.fromScene(room, 0.03).texture;
@@ -204,7 +206,7 @@ export default function CadViewer({ model }: { model: CadModel }) {
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
-    controls.autoRotate = !reduceMotion;
+    controls.autoRotate = !reduceMotion && !poster;
     controls.autoRotateSpeed = 0.7;
     controls.addEventListener('start', () => { controls.autoRotate = false; });
 
