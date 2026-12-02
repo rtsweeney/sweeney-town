@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import type { CadAppearance, CadModel, CadPart } from '@/lib/uvMeterCad';
+import type { CadAppearance, CadModel, CadPart } from '@/lib/cadModel';
+import { brushedAluminum, plywoodEdge, woodFace } from '@/components/cadTextures';
 
 /** How much a translucent surface firms up toward its silhouette, as real tinted resin does. */
 const RIM = 0.75;
@@ -31,10 +32,26 @@ function makeTint(a: CadAppearance): THREE.Material {
   });
 }
 
+type TextureKind = 'woodFace' | 'woodEdge' | 'aluminumFace';
+const PAINTERS: Record<TextureKind, () => THREE.Texture> = {
+  woodFace,
+  woodEdge: plywoodEdge,
+  aluminumFace: brushedAluminum,
+};
+
+/** Which procedural texture, if any, a face or an edge of this appearance gets. */
+function textureFor(a: CadAppearance, edge: boolean): TextureKind | null {
+  if (a.texture === 'wood') return edge ? 'woodEdge' : 'woodFace';
+  if (a.texture === 'aluminum' && !edge) return 'aluminumFace';
+  return null;
+}
+
 /** The surface pass: colour, clearcoat reflections, and a Fresnel rim on translucent parts. */
-function makeSurface(a: CadAppearance, inner: boolean): THREE.Material {
+function makeSurface(a: CadAppearance, inner: boolean, map: THREE.Texture | null = null): THREE.Material {
   const m = new THREE.MeshPhysicalMaterial({
-    color: a.color,
+    // A texture carries the colour itself.
+    color: map ? '#ffffff' : a.color,
+    map,
     metalness: a.metalness,
     roughness: a.roughness,
     clearcoat: a.clearcoat,
@@ -176,11 +193,23 @@ export default function CadViewer({ model }: { model: CadModel }) {
       return all;
     };
 
-    const distanceToFit = (box: THREE.Box3) => {
-      const r = box.getBoundingSphere(new THREE.Sphere()).radius;
-      const vfov = THREE.MathUtils.degToRad(camera.fov) / 2;
-      const hfov = Math.atan(Math.tan(vfov) * camera.aspect);
-      return (r / Math.sin(Math.min(vfov, hfov))) * 1.0;
+    /**
+     * How far the camera must be, looking along `dir`, to frame the box. The box is wrapped
+     * in an upright cylinder (radius: half its footprint's diagonal), so the fit holds while
+     * the model turns about the vertical, auto-rotating or dragged; long, flat parts fill the
+     * frame instead of sitting small inside a sphere. The extremes are measured from the
+     * cylinder's nearest edge, which perspective makes largest.
+     */
+    const distanceToFit = (box: THREE.Box3, dir: THREE.Vector3) => {
+      const size = box.getSize(new THREE.Vector3());
+      const r = Math.hypot(size.x, size.z) / 2;
+      const sinUp = Math.min(1, Math.abs(dir.y) / dir.length());
+      const cosUp = Math.sqrt(1 - sinUp * sinUp);
+      const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+      const tanH = tanV * camera.aspect;
+      const halfH = r * sinUp + (size.y / 2) * cosUp;
+      const nearest = r * cosUp + (size.y / 2) * sinUp;
+      return (nearest + Math.max(r / tanH, halfH / tanV)) * 1.04;
     };
 
     const apply = (t: number) => {
@@ -190,7 +219,7 @@ export default function CadViewer({ model }: { model: CadModel }) {
       // Keep the visitor's own zoom and angle; follow the model's centre and size.
       const zoom = camera.position.distanceTo(controls.target) / fitDist;
       const dir = camera.position.clone().sub(controls.target).normalize();
-      fitDist = distanceToFit(box);
+      fitDist = distanceToFit(box, dir);
       controls.target.copy(centre);
       camera.position.copy(centre).addScaledVector(dir, fitDist * zoom);
       const size = box.getSize(new THREE.Vector3());
@@ -202,7 +231,7 @@ export default function CadViewer({ model }: { model: CadModel }) {
     const reset = () => {
       const box = layoutBox(0);
       for (const p of placed) p.node.position.copy(p.base);
-      fitDist = distanceToFit(box);
+      fitDist = distanceToFit(box, viewDir);
       controls.target.copy(box.getCenter(new THREE.Vector3()));
       camera.position.copy(controls.target).addScaledVector(viewDir, fitDist);
       controls.update();
@@ -223,8 +252,8 @@ export default function CadViewer({ model }: { model: CadModel }) {
         // Hold the zoom the visitor chose while the frame changes shape.
         const zoom = camera.position.distanceTo(controls.target) / fitDist;
         const box = layoutBox(explodeNow);
-        fitDist = distanceToFit(box);
         const dir = camera.position.clone().sub(controls.target).normalize();
+        fitDist = distanceToFit(box, dir);
         camera.position.copy(controls.target).addScaledVector(dir, fitDist * zoom);
       }
       dirty = true;
@@ -232,6 +261,12 @@ export default function CadViewer({ model }: { model: CadModel }) {
 
     const rules = (name: string): CadPart | undefined => model.parts.find((p) => name.startsWith(p.match));
     const materials = new Map<string, THREE.Material>();
+    const textures = new Map<TextureKind, THREE.Texture>();
+    const texture = (kind: TextureKind | null) => {
+      if (!kind) return null;
+      if (!textures.has(kind)) textures.set(kind, PAINTERS[kind]());
+      return textures.get(kind)!;
+    };
     const scaled = new Set<THREE.BufferGeometry>();
     let disposed = false;
 
@@ -257,13 +292,18 @@ export default function CadViewer({ model }: { model: CadModel }) {
           node.position.multiplyScalar(1000);
           const box = new THREE.Box3();
           for (const mesh of meshes) box.union(mesh.geometry.boundingBox!);
+          // Parts that share one mesh (the Ice Ax's screws and nuts) are each turned their own way.
+          box.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(node.quaternion));
 
           if (look.native) {
             // Keep the part's own colours, from the CAD.
           } else {
-            const matKey = `${rule.appearance}:${rule.inner ? 'in' : 'out'}`;
-            if (!materials.has(matKey)) materials.set(matKey, makeSurface(look, !!rule.inner));
             for (const mesh of meshes) {
+              // A plate's edges are their own primitive, with a material named *_edge.
+              const edge = (mesh.material as THREE.Material).name.endsWith('_edge');
+              const kind = textureFor(look, edge);
+              const matKey = `${rule.appearance}:${rule.inner ? 'in' : 'out'}:${kind ?? 'plain'}`;
+              if (!materials.has(matKey)) materials.set(matKey, makeSurface(look, !!rule.inner, texture(kind)));
               mesh.material = materials.get(matKey)!;
               if (look.tint) {
                 const tintKey = `${rule.appearance}:tint`;
@@ -336,6 +376,7 @@ export default function CadViewer({ model }: { model: CadModel }) {
       });
       env.dispose();
       backdrop.dispose();
+      textures.forEach((t) => t.dispose());
       room.dispose();
       pmrem.dispose();
       renderer.dispose();

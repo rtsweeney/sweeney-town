@@ -32,6 +32,8 @@ export const UV_METER_REPO = 'https://github.com/rtsweeney/UV-Index-Meter';
 
 /** The native parts and assemblies, under their original names so the assemblies resolve. */
 export const ICE_AX_ZIP = '/cad/indoor-ice-ax/indoor-ice-ax-solidworks.zip';
+/** The assembly and the two-up nest, as STEP. */
+const ICE_AX_STEP_ZIP = '/cad/indoor-ice-ax/indoor-ice-ax-step.zip';
 
 export const BUILDS: BuildEntry[] = [
   {
@@ -53,12 +55,13 @@ export const BUILDS: BuildEntry[] = [
     name: 'Indoor Ice Ax',
     kind: 'CAD',
     tagline: 'For the gym, not the glacier.',
-    tags: ['SOLIDWORKS', 'One 12 × 24 in sheet', 'McMaster fasteners', 'Climbing'],
+    tags: ['SOLIDWORKS', 'Aluminum + wood', '12 × 24 in sheets', 'McMaster fasteners', 'Climbing'],
     accent: 'cyan',
     href: '/cad/indoor-ice-ax',
     links: [
-      { label: 'Download the SOLIDWORKS files', href: ICE_AX_ZIP },
-      { label: 'GrabCAD', href: 'https://grabcad.com/library/indoor-ice-axe-1', external: true },
+      { label: 'Spin it in 3D', href: '/cad/indoor-ice-ax#cad' },
+      { label: 'See the cut sheets', href: '/cad/indoor-ice-ax#sheets' },
+      { label: 'Download the STEP files', href: ICE_AX_STEP_ZIP },
     ],
   },
 ];

@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import type { CadModel } from '@/lib/uvMeterCad';
+import type { CadModel } from '@/lib/cadModel';
 
 // three.js only runs in the browser, and only this page needs it.
 const CadViewer = dynamic(() => import('@/components/CadViewer'), {

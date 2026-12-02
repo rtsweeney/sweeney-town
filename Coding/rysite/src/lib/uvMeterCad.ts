@@ -7,54 +7,7 @@
 // has. Enclosure nodes are named as in its STEP, internals int_<part>; `parts`
 // below matches them by prefix, first rule wins.
 
-/**
- * How a part looks. A translucent part is drawn twice: once to filter what's
- * behind it by `tint` (a multiply, the way coloured resin absorbs light, so a
- * white background turns red rather than pink), then once for its surface:
- * `color` at `opacity`, firming up toward the silhouette, plus reflections.
- */
-export interface CadAppearance {
-  label: string;
-  /** What it is in the real world, for the legend. */
-  note: string;
-  /** Surface colour, and the legend swatch. */
-  color: string;
-  /** Light let through by each surface; omit for opaque parts. */
-  tint?: string;
-  /** Surface opacity, face-on. 1 = opaque. */
-  opacity: number;
-  metalness: number;
-  roughness: number;
-  clearcoat: number;
-  /** Keep the model's own materials (the internals, in their Onshape colours). */
-  native?: boolean;
-}
-
-export interface CadPart {
-  /** Node-name prefix from the GLB. */
-  match: string;
-  appearance: string;
-  /**
-   * Where the part goes when fully exploded, in mm, in the viewer's axes:
-   * x right, y up (the CAD's +Z), z toward you (the CAD's −Y).
-   */
-  explode: [number, number, number];
-  /**
-   * Translucent parts that sit inside others draw first and write depth, so the
-   * shells around them blend over them rather than hiding them.
-   */
-  inner?: boolean;
-}
-
-export interface CadModel {
-  src: string;
-  /** Screen-reader description of the canvas. */
-  label: string;
-  appearances: Record<string, CadAppearance>;
-  parts: CadPart[];
-  /** Camera direction from the model's centre (any length; viewer axes as above). */
-  view: [number, number, number];
-}
+import type { CadModel } from './cadModel';
 
 export const UV_METER_GLB = '/cad/uv-index-meter/uv-index-meter.glb';
 export const UV_METER_STEP_ZIP = '/cad/uv-index-meter/uv-index-meter-step.zip';

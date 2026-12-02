@@ -1,6 +1,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import EinkScreen from '@/components/EinkScreen';
+import { CutSheetThumb } from '@/components/CutSheets';
 import type { BuildEntry, BuildLink } from '@/lib/builds';
 
 /** Each build's picture, by slug. */
@@ -9,7 +10,7 @@ const VISUALS: Record<string, () => React.ReactNode> = {
   'indoor-ice-ax': () => (
     <div className="iceax-pair">
       <Image src="/cad/indoor-ice-ax/assembly.png" alt="The Indoor Ice Ax assembled, from its SOLIDWORKS preview" width={172} height={346} />
-      <Image src="/cad/indoor-ice-ax/packing.png" alt="The three plates nested together, as they are cut from one sheet" width={162} height={344} />
+      <CutSheetThumb id="wood" />
     </div>
   ),
 };
