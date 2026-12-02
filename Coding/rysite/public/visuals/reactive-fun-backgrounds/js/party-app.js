@@ -466,7 +466,7 @@ document.addEventListener('keydown', (e) => {
   else if (k === '[') setSync(delayMs - 10);
   else if (k === ']') setSync(delayMs + 10);
   else if (k === 'm' || k === 'M') { if (engine.mode !== 'mic') startMic().catch(() => {}); }
-  else if (/^[1-9]$/.test(k) && Number(k) <= SCENES.length) goTo(Number(k) - 1);
+  else if (/^[0-9]$/.test(k)) { const i = k === '0' ? 9 : Number(k) - 1; if (i < SCENES.length) goTo(i); }
   showBar();
 });
 

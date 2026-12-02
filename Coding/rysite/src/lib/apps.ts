@@ -138,7 +138,7 @@ export const APPS: AppEntry[] = [
     shortName: 'Reactive Backgrounds',
     tagline: 'Screensavers that dance.',
     description:
-      'Something to put on the TV at a party. Nine full-screen scenes, from bass rings and a laser show to the pixel jellyfish aquarium, that listen to the room, find the beat and tempo, and change scene on their own.',
+      'Something to put on the TV at a party. Thirteen full-screen scenes, from bass rings and a disco floor to a lava lamp and the pixel jellyfish aquarium, that listen to the room, find the beat and tempo, and change scene on their own.',
     tags: ['Canvas', 'Web Audio', 'Beat detection'],
     icon: 'sparkles',
     accent: 'cyan',

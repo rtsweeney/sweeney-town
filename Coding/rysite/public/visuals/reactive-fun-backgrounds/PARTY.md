@@ -32,7 +32,7 @@ mic inside the frame. For a TV, open `party.html` directly instead.
 | `js/audio-engine.js` | Turns sound into numbers: 24 bands, bass/mid/treble, beats, tempo, phase, and the sync delay |
 | `js/demo-beat.js` | A 124 BPM house loop made with Web Audio, so you can try it without a mic |
 | `scenes/kit.js` | Shared helpers: palettes, colour maths, noise, random |
-| `scenes/*.js` | The nine scenes; `scenes/index.js` lists them in order |
+| `scenes/*.js` | The thirteen scenes; `scenes/index.js` lists them in order |
 | `jellyfish.html`, `index.html` | Redirects from the old pages to `party.html` |
 
 ## The scenes
@@ -40,12 +40,16 @@ mic inside the frame. For a TV, open `party.html` directly instead.
 1. **Bass rings**: the spectrum wrapped around a circle, mirrored left/right. The core swells with bass and each beat launches a ring outward at a speed set by the tempo.
 2. **Town EQ**: a skyline where each building is an EQ bar. Windows light floor by floor like a VU meter, red roof lights hold the peaks, and two searchlights swing on the beat.
 3. **Laser show**: five emitters, seven beams each, aimed by the beat phase. The pattern changes every 16 beats; the crowd bounces and throws hands up on hits.
-4. **Airflow**: textbook potential flow around a cylinder, drawn as a pleated air filter cartridge. Bass is wind speed, treble is turbulence, colour is local speed.
+4. **Airflow**: textbook potential flow around six cylinders of different sizes, drawn as pleated air filter cartridges. Each adds a doublet to the wind; three of them spin, which adds a vortex (circulation) so the streams bend up or down past them, the Magnus effect. They push each other apart so they never overlap, the big one follows the mouse, and each swells with its own part of the music (big ones with bass, small ones with treble). Bass is wind speed, treble is turbulence, colour is local speed.
 5. **Ridgeline**: the pulsar-plot look. Every 1/30 s a new spectrum row is pushed in at the bottom and the old ones march up, so you see the last second of music as mountains.
 6. **Warp**: a 3D starfield. Each star belongs to a band, loudness sets speed, beats kick it forward, treble spins it.
 7. **Fireworks**: each beat launches a shell, heavy bass launches two. Sparks fall under gravity and glitter with the treble.
 8. **Tunnel**: polygon rings rushing toward you (radius = R / depth). It turns an eighth of a turn per beat and shifts colour on each one; the shape changes every 32 beats.
 9. **Jellyfish aquarium**: the pixel aquarium that used to be its own page. Each jelly's pulse eases toward the tempo and swells on the beat, bass lifts them, fish swim faster to faster music, and a shark visits every minute or two. Its creatures were written to move a fixed amount per frame, so the scene steps them on a fixed 60 Hz clock and they keep the right speed on any screen.
+10. **Disco**: a mirror ball over a light-up dance floor in perspective. The ball turns a quarter turn every 8 beats on the beat clock, so the specks it throws on the walls glide in time and sparkle with the treble. Two spotlights sweep the floor. The floor changes pattern every 8 beats: spectrum, a checkerboard that flips each beat, a ripple from the middle, and a chase.
+11. **Bounce**: balls of different sizes on an equalizer floor, bass on the left. A rising column hands its speed to any ball on it (capped so nothing flies off the top), so kicks launch the left side and hi-hats juggle the right. Gravity, wall bounces, ball-on-ball collisions weighted by size, and a squash on landing.
+12. **Kaleidoscope**: one wedge of circles, diamonds and bars, one per band from bass in the middle to treble at the rim, drawn twelve times (six turns, each mirrored). Shapes swing across the wedge on the beat clock, the pattern turns a little each beat and zooms on hits, and the colours rotate every 8 beats.
+13. **Lava lamp**: metaballs. Each blob's field is r² / d², the fields add up, and wherever the total passes 1 it's wax, so blobs merge and split on their own. It's computed on a 160-pixel-wide grid and scaled up, which softens the edges like the glass does. The bass is the heater (how fast the blobs rise and sink), beats swell them, and treble sends bubbles up.
 
 ## How the sound becomes pictures
 
@@ -144,7 +148,7 @@ until rings leave the centre right on the thump.
 | Key | Does |
 | --- | --- |
 | ← → / PageUp PageDown / N | Previous / next scene (presentation clickers work) |
-| 1 to 9 | Jump to a scene |
+| 1 to 9, 0 | Jump to scene 1 to 10 (arrows reach the rest) |
 | Space / Enter | Auto-cycle on or off (a new scene every 75 s, switched on a beat) |
 | F | Full screen |
 | C | Next colour palette (Town, Neon, Ice) |

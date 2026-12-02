@@ -13,12 +13,16 @@ const scenes = [
   { id: 'rings', name: 'Bass rings', text: 'The spectrum wrapped around a circle. Every beat launches a ring outward at a speed set by the tempo.' },
   { id: 'skyline', name: 'Town EQ', text: 'A skyline where each building is an equalizer bar and the lit floors work like a VU meter.' },
   { id: 'lasers', name: 'Laser show', text: 'Five emitters sweep with the beat over a bouncing crowd, changing pattern every 16 beats.' },
-  { id: 'airflow', name: 'Airflow', text: 'Air flowing past a pleated filter. Bass sets the wind speed, treble the turbulence.' },
+  { id: 'airflow', name: 'Airflow', text: 'Air flowing past six pleated filters of different sizes, some spinning so the streams curve. Bass sets the wind speed, treble the turbulence.' },
   { id: 'ridgeline', name: 'Ridgeline', text: 'A pulsar-plot spectrogram: the last second of music drawn as a mountain range.' },
   { id: 'warp', name: 'Warp', text: 'A 3D starfield flown at the speed of the music, kicking forward on every beat.' },
   { id: 'fireworks', name: 'Fireworks', text: 'Each beat launches a shell. Heavy bass launches two, and treble makes the sparks glitter.' },
   { id: 'tunnel', name: 'Tunnel', text: 'Polygon rings rushing toward you, turning with the beat and changing shape every 32 beats.' },
   { id: 'aquarium', name: 'Jellyfish aquarium', text: 'The pixel aquarium. Jellies pulse at the tempo and swell on the beat; fish scatter when a shark drops by.' },
+  { id: 'disco', name: 'Disco', text: 'A mirror ball turning in time over a light-up dance floor that changes pattern every 8 beats.' },
+  { id: 'bounce', name: 'Bounce', text: 'Balls bouncing on an equalizer. A kick drum launches the ones on the left; hi-hats juggle the ones on the right.' },
+  { id: 'kaleido', name: 'Kaleidoscope', text: 'One slice of shapes mirrored twelve ways. Each shape is a band, and the whole thing turns and zooms with the beat.' },
+  { id: 'lava', name: 'Lava lamp', text: 'Wax blobs that melt together and pull apart. The bass is the heater; treble fizzes bubbles up the glass.' },
 ];
 
 type PartyWindow = Window & { partyMode?: { goTo: (i: number) => void } };
@@ -129,7 +133,7 @@ export default function ReactiveFunBackgroundsPage() {
             <li><strong>Private</strong>: sound is analysed in the browser and never recorded or sent anywhere.</li>
           </ul>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem', marginTop: '1rem' }}>
-            Keys: arrows switch scenes, 1 to 9 jump to one, Space toggles auto-cycle, F is full screen, C changes colours, [ and ] nudge the sync.
+            Keys: arrows switch scenes, 1 to 9 and 0 jump to the first ten, Space toggles auto-cycle, F is full screen, C changes colours, [ and ] nudge the sync.
           </p>
         </div>
       </div>

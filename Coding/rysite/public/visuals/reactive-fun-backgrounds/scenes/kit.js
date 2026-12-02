@@ -114,3 +114,12 @@ export function wash(g, f, alpha = 1, color = GROUND) {
   g.fillStyle = alpha >= 1 ? color : rgba(color, alpha);
   g.fillRect(0, 0, f.w, f.h);
 }
+
+/** An off-screen canvas for drawing at low resolution and scaling up. */
+export function makeCanvas(w, h) {
+  if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return c;
+}

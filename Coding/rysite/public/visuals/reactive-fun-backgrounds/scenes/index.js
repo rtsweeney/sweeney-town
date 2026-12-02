@@ -8,5 +8,9 @@ import warp from './warp.js';
 import fireworks from './fireworks.js';
 import tunnel from './tunnel.js';
 import aquarium from './aquarium.js';
+import disco from './disco.js';
+import bounce from './bounce.js';
+import kaleido from './kaleido.js';
+import lava from './lava.js';
 
-export const SCENES = [rings, skyline, lasers, airflow, ridgeline, warp, fireworks, tunnel, aquarium];
+export const SCENES = [rings, skyline, lasers, airflow, ridgeline, warp, fireworks, tunnel, aquarium, disco, bounce, kaleido, lava];
