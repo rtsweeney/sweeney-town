@@ -150,7 +150,7 @@ export default async function ProjectsPage() {
                 Reactive Fun Backgrounds
               </h3>
               <div style={{ color: 'var(--text-secondary)', fontSize: '0.92rem', lineHeight: 1.7 }}>
-                <p>Pick a visual. Go fullscreen. Vibe. Reactive party animations and screensavers that respond to microphone input and beat detection. Start with the pixelated jellyfish aquarium.</p>
+                <p>Pick a visual. Go fullscreen. Vibe. Reactive party animations and screensavers that respond to microphone input and beat detection. Start with Party Mode for the TV, or the pixelated jellyfish aquarium.</p>
               </div>
               <div className="project-tech-tags">
                 <span className="project-tech-tag">Canvas API</span>

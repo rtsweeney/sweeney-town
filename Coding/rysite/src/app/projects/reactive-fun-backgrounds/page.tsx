@@ -5,6 +5,14 @@ import Footer from '@/components/Footer';
 
 const visuals = [
   {
+    slug: 'party-mode',
+    name: 'Party Mode',
+    icon: '🔊',
+    description: 'Eight full-screen scenes built for the TV at a party: bass rings, a skyline equalizer, a laser show, fireworks and more. Listens to the room, finds the beat and tempo, cycles scenes on its own, and has a sync slider for TV lag.',
+    tags: ['Web Audio API', 'Beat & Tempo Tracking', 'Hands-free'],
+    accentClass: 'card-accent-purple',
+  },
+  {
     slug: 'jellyfish-aquarium',
     name: 'Jellyfish Aquarium',
     icon: '🪼',
