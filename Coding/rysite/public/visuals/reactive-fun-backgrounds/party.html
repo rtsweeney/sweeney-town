@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Party Mode</title>
+  <meta name="description" content="Sound-reactive visuals for the TV at your party. Thirteen scenes that move to whatever is playing in the room.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,800&family=IBM+Plex+Mono:wght@500&family=Public+Sans:wght@400;600&display=swap">
+  <link rel="stylesheet" href="css/party.css">
+</head>
+<body>
+  <canvas id="stage" aria-hidden="true"></canvas>
+  <div id="fader" aria-hidden="true"></div>
+
+  <section id="start" aria-labelledby="start-title">
+    <div class="start-inner">
+      <h1 id="start-title">Party mode</h1>
+      <p class="lede">Thirteen scenes that move to whatever is playing in the room. Start the mic, go fullscreen, and leave it on the TV.</p>
+      <div class="actions">
+        <button id="go-mic" class="btn primary" type="button">Start with the microphone</button>
+        <button id="go-demo" class="btn" type="button">Play a demo beat</button>
+        <label class="btn" for="go-file">Play a music file</label>
+        <input id="go-file" type="file" accept="audio/*" hidden>
+      </div>
+      <p id="start-msg" class="msg" role="status"></p>
+      <p class="fine">Sound is analysed in this browser and never recorded or sent anywhere.</p>
+      <p class="fine keys"><kbd>&larr;</kbd> <kbd>&rarr;</kbd> switch scenes &middot; <kbd>Space</kbd> auto-cycle &middot; <kbd>F</kbd> fullscreen &middot; <kbd>[</kbd> <kbd>]</kbd> nudge sync &middot; move the mouse for controls</p>
+    </div>
+  </section>
+
+  <div id="bar" role="toolbar" aria-label="Party mode controls">
+    <div class="sound">
+      <label class="pick" for="input">
+        <span>Input</span>
+        <select id="input"><option value="">Default microphone</option></select>
+      </label>
+      <canvas id="meter" aria-hidden="true"></canvas>
+      <span id="meter-text" class="readout" role="status" aria-live="off">No sound yet</span>
+    </div>
+    <div class="now">
+      <strong id="scene-name">Bass rings</strong>
+      <span id="scene-how"></span>
+    </div>
+    <div class="group">
+      <button id="prev" class="icon" type="button" aria-label="Previous scene">&#9664;</button>
+      <button id="next" class="icon" type="button" aria-label="Next scene">&#9654;</button>
+      <button id="auto" class="chip" type="button" aria-pressed="true">Auto-cycle</button>
+      <button id="palette" class="chip" type="button">Colours: Town</button>
+    </div>
+    <div class="sync">
+      <label for="sync">Sync <output id="sync-out" for="sync">0 ms</output></label>
+      <input id="sync" type="range" min="-500" max="500" step="10" value="0">
+      <div class="ends"><span>visuals earlier</span><span>later</span></div>
+    </div>
+    <div class="group end">
+      <span id="source" class="readout">No sound</span>
+      <span id="bpm" class="readout">&ndash; BPM</span>
+      <button id="fs" class="chip" type="button">Fullscreen</button>
+    </div>
+  </div>
+
+  <script type="module" src="js/party-app.js"></script>
+</body>
+</html>

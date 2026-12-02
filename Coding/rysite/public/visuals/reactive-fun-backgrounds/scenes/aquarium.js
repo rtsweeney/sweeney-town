@@ -1,12 +1,24 @@
 /**
- * Pixelated Jellyfish Aquarium
- * ─────────────────────────────
- * Vibrant, retro-pixel jellyfish that drift and pulse.
- * Mic active → jellyfish pulse speed and drift speed track the average BPM.
- * Kelp sways along the seafloor. Pixel fish swim through mid-water.
+ * Pixelated Jellyfish Aquarium, as a Party mode scene
+ * ───────────────────────────────────────────────────
+ * Vibrant, retro-pixel jellyfish that drift and pulse. Kelp sways along the
+ * seafloor, pixel fish swim through mid-water and scatter from the odd shark,
+ * a crab potters about.
+ *
+ * This used to be its own page with its own (much simpler) beat detector.
+ * Now it gets the same audio as every other scene: the jellies' pulse rate
+ * eases toward the tempo, they swell with each beat, bass gives them a lift,
+ * and the fish swim faster with faster music.
+ *
+ * The creatures were written to move a fixed amount per frame at 60 fps, so
+ * the scene runs them on a fixed 60 Hz clock (see frame()), which keeps them
+ * at the right speed on a 30, 50, 60 or 120 Hz screen.
  */
 
-import { sample, isEnabled, getBPM } from '../js/audio.js';
+// The audio the creatures read, filled in by the scene every frame.
+const audio = { on: false, bpm: 0, energy: 0, pulse: 0 };
+const isEnabled = () => audio.on;
+const getBPM = () => audio.bpm;
 
 // ── Pixel helpers ──────────────────────────────────────
 const PX = 4;  // base pixel size (scales with canvas)
@@ -76,9 +88,9 @@ class Jellyfish {
 
     this.phase += this.pulseSpeed;
 
-    // Beat reaction
-    if (beat.kick) this.beatScale = 1;
-    this.beatScale *= 0.9;
+    // Beat reaction: follows the app's smoothed beat pulse, so the swell
+    // eases in and out rather than popping to full size in one frame
+    this.beatScale = beat.pulse;
 
     const beatBoost = isEnabled() ? beat.energy * 1.5 : 0;
 
@@ -184,12 +196,10 @@ class Fish {
     this.ch = ch;
 
     // Check for nearby sharks — overrides everything else
-    let sharkNearby = false;
     for (const shark of sharks) {
       const dx = shark.x - this.x;
       const dy = shark.y - this.y;
       if (Math.sqrt(dx * dx + dy * dy) < 280) {
-        sharkNearby = true;
         if (this.panicTimer <= 0) {
           // Flip away from shark
           this.dir = dx < 0 ? 1 : -1;
@@ -324,7 +334,7 @@ class Shark {
     this.done = false;
   }
 
-  update(cw, ch) {
+  update(cw) {
     this.wobblePhase += 0.025;
     this.tailPhase += 0.06;
     this.x += this.dir * this.speed;
@@ -474,7 +484,6 @@ class Crab {
   draw(ctx) {
     const { px, x, walkPhase, dir, floorY } = this;
     const s = px;
-    const wiggle = Math.sin(walkPhase) * s * 0.4;
 
     ctx.globalAlpha = 0.78;
 
@@ -572,7 +581,7 @@ class Bubble {
 }
 
 // ── Caustics ───────────────────────────────────────────
-function drawCaustics(ctx, cw, ch, time, px) {
+function drawCaustics(ctx, cw, ch, time) {
   ctx.globalAlpha = 0.06;
   const count = 8;
   for (let i = 0; i < count; i++) {
@@ -595,13 +604,7 @@ function drawFloor(ctx, cw, ch, px) {
   ctx.globalAlpha = 1;
 }
 
-// ── Main export: visual lifecycle ──────────────────────
-export const meta = {
-  id: 'jellyfish-aquarium',
-  name: 'Jellyfish Aquarium',
-  badge: 'Mic Reactive',
-};
-
+// ── The scene ──────────────────────────────────────────
 let jellies = [];
 let bubbles = [];
 let kelps = [];
@@ -611,121 +614,55 @@ let sharks = [];
 let crab = null;
 let time = 0;
 let px = PX;
-let mouseClickedThisFrame = false;
 let mouseX = null;
 let mouseY = null;
 const isMobile = typeof window !== 'undefined' && ('ontouchstart' in window || navigator.maxTouchPoints > 0);
-// Shark spawns: one per 1–2 minutes, tracked in frames at ~60fps
+// Shark spawns: one per 1–2 minutes, counted in 60 Hz steps
 let sharkSpawnTimer = Math.floor(1800 + Math.random() * 1800);
 
-export function init(canvas) {
-  const ctx = canvas.getContext('2d');
-  resize(canvas);
-  return ctx;
-}
+function populate(cw, ch) {
+  px = Math.max(3, Math.round(Math.min(cw, ch) / 220));
 
-export function registerMouseClick() {
-  mouseClickedThisFrame = true;
-}
-
-export function resize(canvas) {
-  canvas.width = window.innerWidth;
-  canvas.height = window.innerHeight;
-
-  px = Math.max(3, Math.round(Math.min(canvas.width, canvas.height) / 220));
-
-  const jellyCount = Math.floor(6 + (canvas.width * canvas.height) / 300000);
-
+  const jellyCount = Math.floor(6 + (cw * ch) / 300000);
   jellies = [];
-  for (let i = 0; i < jellyCount; i++) {
-    jellies.push(new Jellyfish(canvas.width, canvas.height, px));
-  }
+  for (let i = 0; i < jellyCount; i++) jellies.push(new Jellyfish(cw, ch, px));
 
   bubbles = [];
   const bubbleCount = Math.floor(jellyCount * 2.5);
-  for (let i = 0; i < bubbleCount; i++) {
-    bubbles.push(new Bubble(canvas.width, canvas.height, px));
-  }
+  for (let i = 0; i < bubbleCount; i++) bubbles.push(new Bubble(cw, ch, px));
 
   // Regular kelp (background)
   kelps = [];
-  const kelpCount = Math.floor(5 + canvas.width / 160);
-  for (let i = 0; i < kelpCount; i++) {
-    kelps.push(new Kelp(canvas.width, canvas.height, px, 1));
-  }
+  const kelpCount = Math.floor(5 + cw / 160);
+  for (let i = 0; i < kelpCount; i++) kelps.push(new Kelp(cw, ch, px, 1));
 
   // Bigger foreground kelp
   kelpsBackground = [];
-  const bgKelpCount = Math.floor(2 + canvas.width / 300);
-  for (let i = 0; i < bgKelpCount; i++) {
-    kelpsBackground.push(new Kelp(canvas.width, canvas.height, px, 2.5));
-  }
+  const bgKelpCount = Math.floor(2 + cw / 300);
+  for (let i = 0; i < bgKelpCount; i++) kelpsBackground.push(new Kelp(cw, ch, px, 2.5));
 
   fish = [];
-  const fishCount = Math.floor(4 + canvas.width / 300);
-  for (let i = 0; i < fishCount; i++) {
-    fish.push(new Fish(canvas.width, canvas.height, px));
-  }
+  const fishCount = Math.floor(4 + cw / 300);
+  for (let i = 0; i < fishCount; i++) fish.push(new Fish(cw, ch, px));
 
-  // Sharks start empty; they arrive on a timer in draw()
+  // Sharks start empty; they arrive on a timer
   sharks = [];
   sharkSpawnTimer = Math.floor(1800 + Math.random() * 1800);
 
-  // Single crab
-  crab = new Crab(canvas.width, canvas.height, px);
+  crab = new Crab(cw, ch, px);
 }
 
-export function registerMouseMove(x, y) {
-  mouseX = x;
-  mouseY = y;
-}
-
-export function draw(ctx, canvas) {
-  const cw = canvas.width;
-  const ch = canvas.height;
+/** One 60 Hz step of the simulation. */
+function step(cw, ch, beat) {
   time += 0.016;
-
-  const beat = sample();
   const bpm = getBPM();
   const bpmFactor = (isEnabled() && bpm > 40) ? Math.sqrt(bpm / 80) : 1;
 
-  // Apply mouse click as beat when mic is off
-  let effectiveBeat = beat;
-  if (!isEnabled() && mouseClickedThisFrame) {
-    effectiveBeat = { energy: 1, kick: true };
-    mouseClickedThisFrame = false;
-  }
+  for (const k of kelpsBackground) k.update();
+  for (const k of kelps) k.update();
+  for (const b of bubbles) b.update(ch);
 
-  // Background — bright shallow aquarium
-  const grad = ctx.createLinearGradient(0, 0, 0, ch);
-  grad.addColorStop(0,   '#1a90cc');
-  grad.addColorStop(0.5, '#0d6590');
-  grad.addColorStop(1,   '#0a4568');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, cw, ch);
-
-  drawCaustics(ctx, cw, ch, time, px);
-  drawFloor(ctx, cw, ch, px);
-
-  // Background kelp (behind fish)
-  for (const k of kelpsBackground) {
-    k.update();
-    k.draw(ctx);
-  }
-
-  // Regular kelp (behind fish)
-  for (const k of kelps) {
-    k.update();
-    k.draw(ctx);
-  }
-
-  // Bubbles
-  for (const b of bubbles) {
-    b.update(ch);
-    b.draw(ctx);
-  }
-
-  // Shark spawn timer — one shark visits every 1–2 minutes, swims through, then leaves
+  // One shark visits every 1–2 minutes, swims through, then leaves
   if (sharks.length === 0) {
     sharkSpawnTimer--;
     if (sharkSpawnTimer <= 0) {
@@ -733,32 +670,69 @@ export function draw(ctx, canvas) {
       sharkSpawnTimer = Math.floor(3600 + Math.random() * 3600);
     }
   }
-  for (const s of sharks) {
-    s.update(cw, ch);
-    s.draw(ctx);
-  }
-  sharks = sharks.filter(s => !s.done);
+  for (const s of sharks) s.update(cw, ch);
+  sharks = sharks.filter((s) => !s.done);
 
-  // Fish (they react to sharks)
-  for (const f of fish) {
-    f.update(cw, ch, bpmFactor, sharks, mouseX, mouseY);
-    f.draw(ctx);
-  }
-
-  // Crab (crawls on floor)
-  if (crab) {
-    crab.update(cw, ch);
-    crab.draw(ctx);
-  }
-
-  // Jellyfish (on top)
-  for (const j of jellies) {
-    j.update(cw, ch, effectiveBeat);
-    j.draw(ctx);
-  }
+  // Fish react to sharks (and to the mouse, if it's moving)
+  for (const f of fish) f.update(cw, ch, bpmFactor, sharks, mouseX, mouseY);
+  if (crab) crab.update(cw, ch);
+  for (const j of jellies) j.update(cw, ch, beat);
 }
 
-/** Preview thumbnail */
+function render(ctx, cw, ch) {
+  // Background: bright shallow aquarium
+  const grad = ctx.createLinearGradient(0, 0, 0, ch);
+  grad.addColorStop(0, '#1a90cc');
+  grad.addColorStop(0.5, '#0d6590');
+  grad.addColorStop(1, '#0a4568');
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, cw, ch);
+
+  drawCaustics(ctx, cw, ch, time);
+  drawFloor(ctx, cw, ch, px);
+  for (const k of kelpsBackground) k.draw(ctx);
+  for (const k of kelps) k.draw(ctx);
+  for (const b of bubbles) b.draw(ctx);
+  for (const s of sharks) s.draw(ctx);
+  for (const f of fish) f.draw(ctx);
+  if (crab) crab.draw(ctx);
+  for (const j of jellies) j.draw(ctx);
+}
+
+const STEP = 1 / 60;
+
+export default {
+  id: 'aquarium',
+  name: 'Jellyfish aquarium',
+  how: 'The pixel jellyfish aquarium. Each jelly\'s pulse eases toward the tempo and swells on the beat, bass lifts them upward, and the fish swim faster when the music is faster. A shark drops by every minute or two and the fish scatter.',
+  create(g) {
+    let w = 0;
+    let h = 0;
+    let acc = 0;
+    const beat = { energy: 0, pulse: 0 };
+    return {
+      resize(cw, ch) {
+        w = cw;
+        h = ch;
+        populate(w, h);
+      },
+      frame(f) {
+        audio.on = f.a.mode !== 'none' && !f.a.quiet;
+        audio.bpm = f.a.bpm || 0;
+        beat.energy = f.a.bass;
+        beat.pulse = f.pulse;
+        if (f.pointer.active) { mouseX = f.pointer.x; mouseY = f.pointer.y; } else { mouseX = null; mouseY = null; }
+        // fixed 60 Hz steps, at most 4 per frame (after a stall we skip ahead)
+        acc = Math.min(acc + f.dt, STEP * 4);
+        while (acc >= STEP) { step(w, h, beat); acc -= STEP; }
+        render(g, w, h);
+      },
+    };
+  },
+};
+
+/** A small still of the aquarium (for thumbnails). */
 export function preview(ctx, w, h) {
   const prevPx = Math.max(2, Math.round(Math.min(w, h) / 60));
 

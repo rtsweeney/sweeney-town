@@ -13,7 +13,10 @@ const MOVED_APPS = [
     ['/projects/antipode', '/antipode'],
     ['/projects/world-cup', '/world-cup'],
     ['/projects/reactive-fun-backgrounds', '/reactive-fun-backgrounds'],
-    ['/projects/reactive-fun-backgrounds/jellyfish-aquarium', '/reactive-fun-backgrounds/jellyfish-aquarium'],
+    // The aquarium and Party mode became one page; the aquarium is a scene.
+    ['/projects/reactive-fun-backgrounds/jellyfish-aquarium', '/reactive-fun-backgrounds?scene=aquarium'],
+    ['/reactive-fun-backgrounds/jellyfish-aquarium', '/reactive-fun-backgrounds?scene=aquarium'],
+    ['/reactive-fun-backgrounds/party-mode', '/reactive-fun-backgrounds'],
     // Older still: these two lived under Projects before Calculators.
     ['/projects/carton-packing', '/carton-packing'],
     ['/projects/pleat-counter', '/pleat-counter'],
