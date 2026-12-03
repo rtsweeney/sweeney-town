@@ -29,6 +29,15 @@ const VISUALS: Record<string, () => React.ReactNode> = {
       <CutSheetThumb id="wood" />
     </div>
   ),
+  'air-engine': () => (
+    <Image
+      className="build-render"
+      src="/cad/air-engine/render.jpg"
+      alt="The compressed-air engine in 3D: a square power cylinder and a round valve cylinder on an aluminum base plate, yellow tubing looping between their fittings, and rods running to a built-up crankshaft and six-spoke flywheel"
+      width={498}
+      height={355}
+    />
+  ),
 };
 
 function LinkTo({ link, className }: { link: BuildLink; className: string }) {

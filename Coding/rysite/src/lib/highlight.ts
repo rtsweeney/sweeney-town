@@ -64,3 +64,62 @@ export function tokenize(source: string): Segment[][] {
       return segs;
     });
 }
+
+/**
+ * The same for MATLAB: % comments, %% section titles (as 'pp'), and strings. A quote right
+ * after a name, a closing bracket, a dot or another quote is the transpose operator, not a
+ * string. Every character lands in exactly one segment, in order.
+ */
+export function tokenizeMatlab(source: string): Segment[][] {
+  return source
+    .replace(/\r\n/g, '\n')
+    .replace(/\n$/, '')
+    .split('\n')
+    .map((line) => {
+      const segs: Segment[] = [];
+      const push = (text: string, kind: Kind) => {
+        if (text) segs.push({ text, kind });
+      };
+      if (/^\s*%%/.test(line)) {
+        push(line, 'pp');
+        return segs;
+      }
+      let code = '';
+      const flush = () => {
+        push(code, 'code');
+        code = '';
+      };
+      let i = 0;
+      while (i < line.length) {
+        const ch = line[i];
+        if (ch === '%') {
+          flush();
+          push(line.slice(i), 'comment');
+          break;
+        }
+        const transpose = ch === "'" && i > 0 && /[\w)\]}.']/.test(line[i - 1]);
+        if ((ch === "'" && !transpose) || ch === '"') {
+          flush();
+          let j = i + 1;
+          while (j < line.length) {
+            if (line[j] === ch) {
+              if (line[j + 1] === ch) {
+                j += 2; // a doubled quote is a quote inside the string
+                continue;
+              }
+              break;
+            }
+            j++;
+          }
+          const stop = Math.min(j + 1, line.length);
+          push(line.slice(i, stop), 'string');
+          i = stop;
+          continue;
+        }
+        code += ch;
+        i++;
+      }
+      flush();
+      return segs;
+    });
+}

@@ -2,10 +2,19 @@
 // so no highlighter ships to the browser. Line numbers are CSS counters, so
 // copying the code copies only the code.
 
-import { tokenize } from '@/lib/highlight';
+import { tokenize, tokenizeMatlab } from '@/lib/highlight';
 
-export default function CodeBlock({ source, label }: { source: string; label: string }) {
-  const lines = tokenize(source);
+export default function CodeBlock({
+  source,
+  label,
+  language = 'c',
+}: {
+  source: string;
+  label: string;
+  /** How to highlight it: C/C++ (the default) or MATLAB. */
+  language?: 'c' | 'matlab';
+}) {
+  const lines = language === 'matlab' ? tokenizeMatlab(source) : tokenize(source);
   return (
     <pre className="code-pre" tabIndex={0} aria-label={label}>
       <code>

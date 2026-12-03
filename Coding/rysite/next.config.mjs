@@ -23,10 +23,11 @@ const MOVED_APPS = [
 ];
 
 const nextConfig = {
-    // Arduino sketches import as their source text (types/ino.d.ts), so the
-    // UV meter page shows the very file it offers for download.
+    // Arduino sketches and MATLAB scripts import as their source text
+    // (types/ino.d.ts, types/matlab.d.ts), so the UV meter and air engine pages
+    // show the very files they offer for download.
     webpack(config) {
-        config.module.rules.push({ test: /\.ino$/, type: 'asset/source' });
+        config.module.rules.push({ test: /\.(ino|m)$/, type: 'asset/source' });
         return config;
     },
     images: {

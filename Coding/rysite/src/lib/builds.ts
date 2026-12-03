@@ -64,6 +64,20 @@ export const BUILDS: BuildEntry[] = [
       { label: 'Download the STEP files', href: ICE_AX_STEP_ZIP },
     ],
   },
+  {
+    slug: 'air-engine',
+    name: 'Compressed-Air Engine',
+    kind: 'CAD',
+    tagline: 'Probably worse than a cam. Definitely cheaper.',
+    tags: ['SOLIDWORKS', 'MATLAB', '80 psi shop air', 'Aluminum', 'STEP'],
+    accent: 'purple',
+    href: '/cad/air-engine',
+    links: [
+      { label: 'Run it in 3D', href: '/cad/air-engine#cad' },
+      { label: 'See the 2° adjuster', href: '/cad/air-engine#phase' },
+      { label: 'Read the analysis', href: '/cad/air-engine#analysis' },
+    ],
+  },
 ];
 
 /** A link that stays on this site: the build's own page, or its card on /cad. */
