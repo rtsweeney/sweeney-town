@@ -3543,6 +3543,7 @@ a {
   width: auto;
   max-width: 100%;
   height: 210px;
+  object-fit: contain; /* a wide render, narrowed by a phone, keeps its proportions */
   mix-blend-mode: multiply; /* the renders' white backdrop takes the card's tint */
 }
 
@@ -4038,4 +4039,836 @@ a {
     grid-template-columns: 1fr;
     gap: 2.5rem;
   }
+}
+
+/* ============================================
+   The compressed-air engine (src/app/cad/air-engine)
+   ============================================ */
+
+/* The viewer's own controls: run it, turn it, show the air. */
+.aen-play {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 6.4rem;
+  justify-content: center;
+}
+
+.aen-play-icon {
+  font-size: 0.7rem;
+  letter-spacing: -0.12em;
+}
+
+.aen-crank {
+  flex: 1 1 200px;
+  max-width: 320px;
+}
+
+.aen-crank input {
+  accent-color: var(--accent-primary);
+}
+
+.aen-crank-deg {
+  min-width: 3.2ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-soft);
+}
+
+.aen-air-toggle[aria-pressed='true'],
+.aen-play[aria-pressed='true'] {
+  border-color: var(--accent-primary);
+  background: rgba(108, 92, 231, 0.08);
+}
+
+.aen-airnote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.5rem;
+  margin-top: 0.85rem;
+  font-size: 0.85rem;
+  color: var(--text-soft);
+}
+
+.aen-airnote p {
+  flex: 1 1 22rem;
+}
+
+.aen-airkey {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.1rem;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.aen-airkey li {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.aen-airkey-dot {
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 50%;
+}
+
+/* Sections below the model. */
+.aen-block {
+  margin-top: 4rem;
+  scroll-margin-top: calc(var(--nav-height) + 1rem);
+}
+
+.aen-block > .home-h2 {
+  margin-bottom: 0.6rem;
+}
+
+.aen-lede {
+  max-width: 46rem;
+  margin-bottom: 1.5rem;
+  font-size: 1rem;
+  line-height: 1.65;
+  color: var(--text-secondary);
+}
+
+/* The engine in section (src/components/ValveSection.tsx). */
+.aen-sec {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 1.25rem 1.25rem 1rem;
+  background: var(--surface-raised);
+  border: 1px solid rgba(26, 26, 46, 0.08);
+  border-radius: var(--radius-lg);
+}
+
+.aen-sec-read {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.4rem;
+  margin-bottom: 0.75rem;
+  font-size: 0.86rem;
+  color: var(--text-soft);
+}
+
+.aen-sec-read strong {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.aen-sec-air {
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  color: #fff !important;
+  background: var(--air, #9aa3b5);
+}
+
+.aen-sec-scroll {
+  overflow-x: auto;
+}
+
+.aen-sec-svg {
+  display: block;
+  width: 100%;
+  min-width: 560px;
+  height: auto;
+}
+
+.aen-sec-svg .aen-sec-body { fill: #e4e7eb; stroke: #8f97a1; stroke-width: 0.3; }
+.aen-sec-svg .aen-sec-bracket { fill: #eceef1; stroke: #a7aeb6; stroke-width: 0.3; }
+.aen-sec-svg .aen-sec-bore { fill: #fbfbfc; stroke: #8f97a1; stroke-width: 0.3; }
+.aen-sec-svg .aen-sec-air-fill { opacity: 0.55; }
+.aen-sec-svg .aen-sec-port { fill: #fbfbfc; stroke: #8f97a1; stroke-width: 0.25; }
+.aen-sec-svg .aen-sec-spool { fill: #c3c9d0; stroke: #6c7580; stroke-width: 0.3; }
+.aen-sec-svg .aen-sec-steel { fill: #b2b8bf; stroke: #6c7580; stroke-width: 0.3; }
+.aen-sec-svg .aen-sec-alu { fill: #d4d9de; stroke: #6c7580; stroke-width: 0.3; }
+.aen-sec-svg .aen-sec-head { fill: #9aa2ab; stroke: #59616b; stroke-width: 0.3; }
+.aen-sec-svg .aen-sec-rod { fill: #d9dde2; fill-opacity: 0.92; stroke: #6c7580; stroke-width: 0.35; }
+.aen-sec-svg .aen-sec-pin { fill: #59616b; }
+.aen-sec-svg .aen-sec-disc { fill: #f1f3f5; stroke: #b4bac2; stroke-width: 0.3; }
+.aen-sec-svg .aen-sec-arm { stroke: #59616b; stroke-width: 1.6; stroke-linecap: round; }
+.aen-sec-svg .aen-sec-shaft { fill: #7d8590; }
+.aen-sec-svg .aen-sec-shaftline { stroke: #9aa2ab; stroke-width: 0.5; stroke-dasharray: 1.5 1.5; }
+.aen-sec-svg .aen-sec-tube { fill: none; stroke: #f4c20d; stroke-opacity: 0.4; stroke-width: 6.35; stroke-linejoin: round; }
+.aen-sec-svg .aen-sec-core { fill: none; stroke-width: 2.1; stroke-linejoin: round; stroke-linecap: round; }
+.aen-sec-svg .aen-sec-specks { fill: none; stroke: #ffffff; stroke-width: 1.25; stroke-linecap: round; stroke-dasharray: 0.01 3.4; }
+.aen-sec-svg .aen-sec-label { font-size: 4.2px; fill: var(--text-secondary); font-weight: 600; }
+.aen-sec-svg .aen-sec-port-label { font-size: 5px; font-weight: 800; fill: var(--text-primary); }
+.aen-sec-svg .aen-sec-small { font-size: 3.4px; font-weight: 500; fill: var(--text-soft); }
+
+/* One turn, under the section. */
+.aen-strip {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.aen-strip-labels {
+  display: grid;
+  grid-auto-rows: 22px;
+  row-gap: 4px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--text-soft);
+}
+
+.aen-strip-plot {
+  position: relative;
+  display: grid;
+  grid-auto-rows: 22px;
+  row-gap: 4px;
+  cursor: ew-resize;
+  touch-action: pan-y;
+  border-radius: var(--radius-sm);
+}
+
+.aen-strip-plot:focus-visible {
+  outline: 3px solid var(--accent-primary);
+  outline-offset: 3px;
+}
+
+.aen-strip-row {
+  display: block;
+  width: 100%;
+  height: 22px;
+  background: var(--surface);
+  border-radius: 4px;
+}
+
+.aen-strip-curve {
+  fill: none;
+  stroke: var(--text-primary);
+  stroke-width: 1.6;
+  vector-effect: non-scaling-stroke;
+}
+
+.aen-strip-cursor {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  left: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--accent-primary);
+  border-radius: 1px;
+  pointer-events: none;
+}
+
+.aen-strip-axis {
+  grid-column: 2;
+  position: relative;
+  height: 1.2rem;
+  margin-top: 0.3rem;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.aen-strip-axis span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+.aen-strip-axis span:first-child { transform: none; }
+.aen-strip-axis span:last-child { transform: translateX(-100%); }
+
+.aen-sec-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.5rem;
+  margin-top: 0.9rem;
+  font-size: 0.82rem;
+  color: var(--text-soft);
+}
+
+.aen-sec-foot p {
+  flex: 1 1 20rem;
+}
+
+@media (max-width: 640px) {
+  .aen-sec {
+    padding: 1rem 0.75rem 0.85rem;
+  }
+}
+
+/* The phase adjuster (src/components/VernierDiscs.tsx). */
+.aen-vern {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 2.5rem;
+  align-items: center;
+}
+
+.aen-vern-fig {
+  margin: 0;
+  padding: 1rem;
+  background: var(--surface-raised);
+  border: 1px solid rgba(26, 26, 46, 0.08);
+  border-radius: var(--radius-lg);
+}
+
+.aen-vern-fig svg {
+  display: block;
+  width: 100%;
+  max-width: 440px;
+  height: auto;
+  margin: 0 auto;
+}
+
+.aen-vern-fig figcaption {
+  margin-top: 0.6rem;
+  text-align: center;
+  font-size: 0.85rem;
+  color: var(--text-soft);
+}
+
+.aen-vern-keyed { fill: #a9b0b8; stroke: #6c7580; stroke-width: 0.22; }
+.aen-vern-index { fill: #eef0f2; stroke: #6c7580; stroke-width: 0.22; }
+.aen-vern-ring-outer { fill: none; stroke: #00a884; stroke-width: 0.55; }
+.aen-vern-ring-inner { fill: none; stroke: #e17055; stroke-width: 0.5; }
+
+.aen-vern-key {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.3rem 1.2rem;
+  margin-top: 0.4rem;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.aen-vern-key li {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.aen-vern-key span {
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 50%;
+  border: 2px solid;
+}
+
+.aen-vern-key-outer { border-color: #00a884 !important; }
+.aen-vern-key-inner { border-color: #e17055 !important; }
+.aen-vern-ref { stroke: #6c7580; stroke-width: 0.35; stroke-dasharray: 1.2 1; }
+.aen-vern-arm { stroke: var(--accent-primary); stroke-width: 0.6; }
+.aen-vern-arc { fill: none; stroke: var(--accent-primary); stroke-width: 0.6; }
+.aen-vern-washer { fill: #9aa2ab; stroke: #59616b; stroke-width: 0.2; }
+.aen-vern-bolt { fill: #6f7882; stroke: #4b525b; stroke-width: 0.2; }
+.aen-vern-bearing { fill: rgba(108, 92, 231, 0.12); stroke: var(--accent-primary); stroke-width: 0.35; }
+.aen-vern-pin { fill: var(--accent-primary); }
+.aen-vern-label { font-size: 3.1px; font-weight: 600; fill: var(--text-secondary); }
+.aen-vern-lead { font-size: 3.6px; font-weight: 800; fill: var(--accent-primary); }
+
+.aen-vern-text p {
+  margin-bottom: 1rem;
+  font-size: 0.97rem;
+  line-height: 1.65;
+  color: var(--text-secondary);
+}
+
+.aen-vern-text strong {
+  color: var(--text-primary);
+}
+
+.aen-vern-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.25rem 0 1rem;
+}
+
+.aen-vern-btn {
+  position: relative;
+  min-width: 3.4rem;
+  padding: 0.45rem 0.6rem;
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+  background: var(--surface-raised);
+  border: 1px solid rgba(26, 26, 46, 0.14);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.aen-vern-btn:hover {
+  border-color: var(--accent-primary);
+}
+
+.aen-vern-btn[aria-checked='true'] {
+  color: #fff;
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+}
+
+.aen-vern-best::after {
+  content: '★';
+  position: absolute;
+  top: -0.55rem;
+  right: -0.35rem;
+  font-size: 0.75rem;
+  color: #e0a800;
+}
+
+.aen-vern-text .aen-vern-step {
+  min-height: 3.3em;
+  font-size: 0.9rem;
+}
+
+.aen-vern-text .aen-vern-note {
+  font-size: 0.85rem;
+  color: var(--text-soft);
+}
+
+@media (max-width: 900px) {
+  .aen-vern {
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+  }
+}
+
+/* What the class asked for. */
+.aen-h3 {
+  margin: 0 0 0.7rem;
+  font-size: 1.08rem;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+
+.aen-req {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 1.5rem 2.5rem;
+}
+
+.aen-req > div {
+  padding: 1.1rem 1.25rem;
+  background: var(--surface-raised);
+  border: 1px solid rgba(26, 26, 46, 0.08);
+  border-radius: var(--radius-md);
+}
+
+.aen-list,
+.aen-params,
+.aen-domains {
+  list-style: none;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.aen-list li,
+.aen-params li {
+  position: relative;
+  padding-left: 1.05rem;
+  font-size: 0.95rem;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.aen-list li::before,
+.aen-params li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.62em;
+  width: 0.38rem;
+  height: 0.38rem;
+  border-radius: 50%;
+  background: var(--accent-primary);
+  opacity: 0.7;
+}
+
+.aen-list strong,
+.aen-params strong,
+.aen-domains strong {
+  color: var(--text-primary);
+}
+
+/* The timing analysis, set like the report it came from. */
+.aen-paper {
+  max-width: 900px;
+  margin-left: auto;
+  margin-right: auto;
+  padding: 2.25rem 2.75rem 2rem;
+  background: var(--surface-raised);
+  border: 1px solid rgba(26, 26, 46, 0.08);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 18px 50px -30px rgba(26, 26, 46, 0.25);
+}
+
+.aen-paper > .home-h2 {
+  margin-bottom: 0.3rem;
+}
+
+.aen-kicker {
+  margin-bottom: 0.35rem;
+  font-size: 0.75rem;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-primary);
+}
+
+.aen-paper .aen-byline {
+  margin-bottom: 2rem;
+  font-size: 0.9rem;
+  color: var(--text-soft);
+}
+
+.aen-paper .aen-h3 {
+  margin-top: 2.5rem;
+}
+
+.aen-paper .aen-byline + .aen-h3 {
+  margin-top: 0;
+}
+
+.aen-paper p {
+  margin-bottom: 1rem;
+  font-size: 0.98rem;
+  line-height: 1.7;
+  color: var(--text-secondary);
+}
+
+.aen-paper var,
+.aen-eq {
+  font-family: 'Cambria Math', 'STIX Two Math', 'Latin Modern Math', 'Times New Roman', serif;
+}
+
+.aen-paper var {
+  font-style: italic;
+}
+
+.aen-params {
+  margin: 0 0 1.25rem;
+}
+
+.aen-eq {
+  display: grid;
+  justify-items: center;
+  gap: 0.9rem;
+  margin: 0 0 1.25rem;
+  padding: 1.1rem 1rem;
+  font-size: 1.2rem;
+  color: var(--text-primary);
+  background: var(--surface);
+  border-radius: var(--radius-md);
+}
+
+.aen-eq > div {
+  white-space: nowrap;
+}
+
+.aen-eq sub,
+.aen-eq sup {
+  font-size: 0.68em;
+}
+
+.aen-frac {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: middle;
+  font-size: 0.92em;
+  line-height: 1.25;
+}
+
+/* Parentheses as tall as the fraction they hold. */
+.aen-paren {
+  display: inline-block;
+  margin: 0 0.06em;
+  font-size: 1.25em;
+  font-weight: 300;
+  line-height: 1;
+  vertical-align: middle;
+  transform: scaleY(1.75);
+}
+
+.aen-frac > span:first-child {
+  padding: 0 0.25em 0.1em;
+  border-bottom: 1px solid currentColor;
+}
+
+.aen-frac > span:last-child {
+  padding-top: 0.1em;
+}
+
+.aen-domains {
+  margin: 0 0 1.25rem;
+}
+
+.aen-domains li {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0.75rem;
+  font-size: 0.95rem;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.aen-domains .aen-domain-range {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.aen-dims {
+  display: grid;
+  gap: 1rem;
+  margin: 0 0 1.25rem;
+}
+
+.aen-dims figure {
+  margin: 0;
+}
+
+.aen-dims img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid rgba(26, 26, 46, 0.1);
+  border-radius: var(--radius-md);
+}
+
+.aen-dims figcaption {
+  margin-top: 0.4rem;
+  font-size: 0.84rem;
+  color: var(--text-soft);
+}
+
+.aen-out {
+  margin: 0 0 1.25rem;
+  padding: 0.9rem 1.1rem;
+  overflow-x: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8rem;
+  line-height: 1.55;
+  color: #e4e4ef;
+  background: #16161e;
+  border-radius: var(--radius-md);
+}
+
+.aen-paper .aen-callout {
+  padding: 0.8rem 1rem;
+  color: var(--text-primary);
+  background: rgba(108, 92, 231, 0.07);
+  border-left: 3px solid var(--accent-primary);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+
+/* The analysis's figures (src/components/AnalysisCharts.tsx). */
+.aen-chart {
+  margin: 1.75rem 0 2.25rem;
+}
+
+.aen-chart-title {
+  margin-bottom: 0.45rem;
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.aen-chart-legend {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.25rem;
+  margin-bottom: 0.6rem;
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+}
+
+.aen-chart-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.aen-chart-key {
+  flex: none;
+}
+
+.aen-chart-key-line {
+  width: 1.1rem;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.aen-chart-key-dot {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+}
+
+.aen-chart-plot {
+  position: relative;
+  border-radius: var(--radius-sm);
+}
+
+.aen-chart-plot:focus-visible {
+  outline: 3px solid var(--accent-primary);
+  outline-offset: 4px;
+}
+
+.aen-chart-plot svg {
+  display: block;
+  overflow: visible;
+}
+
+.aen-chart-tick {
+  font-size: 11px;
+  fill: #666666;
+  font-variant-numeric: tabular-nums;
+}
+
+.aen-chart-axis-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  fill: #555566;
+}
+
+.aen-chart-note {
+  font-size: 11px;
+  font-weight: 700;
+  fill: var(--text-primary);
+  paint-order: stroke;
+  stroke: #ffffff;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+.aen-chart .aen-chart-note-text {
+  margin: 0.6rem 0 0;
+  font-size: 0.85rem;
+  line-height: 1.55;
+  color: var(--text-soft);
+}
+
+.aen-chart-tip {
+  position: absolute;
+  z-index: 2;
+  min-width: 9.5rem;
+  padding: 0.45rem 0.65rem;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  white-space: nowrap;
+  pointer-events: none;
+  background: #ffffff;
+  border: 1px solid rgba(26, 26, 46, 0.12);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px -10px rgba(26, 26, 46, 0.3);
+}
+
+.aen-chart-tip-title {
+  margin-bottom: 0.15rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.aen-chart-tip-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--text-secondary);
+}
+
+.aen-chart-tip-row strong {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.aen-chart-tip-key {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+}
+
+.aen-chart-table {
+  margin-top: 0.6rem;
+  font-size: 0.85rem;
+}
+
+.aen-chart-table summary {
+  width: fit-content;
+  font-weight: 650;
+  color: var(--accent-primary);
+  cursor: pointer;
+}
+
+.aen-chart-table table {
+  margin-top: 0.5rem;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.aen-chart-table th,
+.aen-chart-table td {
+  padding: 0.3rem 1.25rem 0.3rem 0;
+  text-align: left;
+  border-bottom: 1px solid rgba(26, 26, 46, 0.08);
+}
+
+.aen-chart-table th {
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.aen-pv {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem;
+}
+
+.aen-chart .aen-pv-label {
+  margin-bottom: 0.25rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-soft);
+}
+
+@media (max-width: 900px) {
+  .aen-req {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  /* minmax(0, …): a chart takes the width it's given, rather than holding the column at its own. */
+  .aen-pv {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .aen-paper {
+    padding: 1.4rem 1rem 1.25rem;
+    border-radius: var(--radius-md);
+  }
+
+  .aen-eq {
+    font-size: 1.05rem;
+  }
+
+  .aen-domains li {
+    grid-template-columns: 1fr;
+    gap: 0.1rem;
+  }
+}
+
+.aen-parts .uvm-part-note a {
+  font-weight: 600;
 }

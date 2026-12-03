@@ -2,7 +2,9 @@
 // 3D viewer, on plain white (the card multiplies it into its tint), cropped to the model.
 //
 //   npm run dev            # or next start, on port 3000
-//   node scripts/render-cad-cards.js [http://localhost:3000]
+//   node scripts/render-cad-cards.js [http://localhost:3000] [air-engine]
+//
+// Name a folder to render just that card.
 //
 // Needs Playwright (npm i -D playwright, or a global install) and a browser with WebGL.
 
@@ -11,10 +13,12 @@ const { chromium } = require('playwright');
 
 const BASE = process.argv[2] || 'http://localhost:3000';
 const OUT = path.join(__dirname, '..', 'public', 'cad');
+const ONLY = process.argv[3];
 const MODELS = [
   { page: '/cad/uv-index-meter', out: 'uv-index-meter/render.jpg' },
   { page: '/cad/indoor-ice-ax', out: 'indoor-ice-ax/render.jpg' },
-];
+  { page: '/cad/air-engine', out: 'air-engine/render.jpg' },
+].filter((m) => !ONLY || m.out.startsWith(`${ONLY}/`));
 const PAD = 12; // CSS px of white kept around the model
 
 (async () => {

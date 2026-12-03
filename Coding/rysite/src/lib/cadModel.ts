@@ -44,6 +44,10 @@ export interface CadPart {
    * shells around them blend over them rather than hiding them.
    */
   inner?: boolean;
+  /** Appearances for some of the part's GLB materials, by material name: a part with two finishes. */
+  materials?: Record<string, string>;
+  /** The appearance the part takes when a rig asks for x-ray (see CadRigContext.setXray). */
+  xray?: string;
 }
 
 /**
@@ -72,4 +76,9 @@ export interface CadModel {
   parts: CadPart[];
   /** Camera direction from the model's centre (any length; viewer axes as above). */
   view: [number, number, number];
+  /**
+   * How much closer than the fit the camera starts (default 1). The fit leaves room for the
+   * model to turn all the way round; a long, low model can start closer.
+   */
+  zoom?: number;
 }

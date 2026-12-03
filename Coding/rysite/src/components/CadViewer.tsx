@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { CadAppearance, CadModel, CadPart } from '@/lib/cadModel';
+import type { CadRig, CadRigHandle, CadRigPart } from '@/lib/cadRig';
 import { brushedAluminum, plywoodEdge, woodFace } from '@/components/cadTextures';
 
 /** How much a translucent surface firms up toward its silhouette, as real tinted resin does. */
@@ -154,9 +155,21 @@ function makeContactShadow(): THREE.Mesh {
 interface Placed {
   node: THREE.Object3D;
   base: THREE.Vector3;
+  /** How the GLB turns it. */
+  q0: THREE.Quaternion;
   explode: THREE.Vector3;
   /** Geometry bounds, mm, about the node's own origin. */
   box: THREE.Box3;
+  /** A rig's motion, in the GLB's millimetres: turn by mq, then shift by mt. */
+  mq: THREE.Quaternion | null;
+  mt: THREE.Vector3 | null;
+}
+
+/** How a mesh is drawn in one of its looks: its material, draw order and tint pass, if any. */
+interface Finish {
+  material: THREE.Material;
+  order: number;
+  tint: THREE.Mesh | null;
 }
 
 function meshesOf(node: THREE.Object3D): THREE.Mesh[] {
@@ -167,7 +180,17 @@ function meshesOf(node: THREE.Object3D): THREE.Mesh[] {
 
 type Status = 'loading' | 'ready' | 'error';
 
-export default function CadViewer({ model }: { model: CadModel }) {
+export default function CadViewer({
+  model,
+  rig,
+  controls: extraControls,
+}: {
+  model: CadModel;
+  /** Moves the model (see src/lib/cadRig.ts). */
+  rig?: CadRig;
+  /** More controls, before the explode slider. */
+  controls?: ReactNode;
+}) {
   const hostRef = useRef<HTMLDivElement>(null);
   const applyRef = useRef<((t: number) => void) | null>(null);
   const resetRef = useRef<(() => void) | null>(null);
@@ -214,6 +237,12 @@ export default function CadViewer({ model }: { model: CadModel }) {
     scene.add(shadow);
 
     const placed: Placed[] = [];
+    // The model's centre, in the GLB's millimetres: the viewer turns it about this.
+    const centre = new THREE.Vector3();
+    // Things a rig draws, in the GLB's millimetres; hidden while the model is exploded.
+    const overlay = new THREE.Group();
+    overlay.name = 'rig-overlay';
+    let handle: CadRigHandle | null = null;
     let screenTex: THREE.CanvasTexture | null = null;
     let pressTargets: THREE.Object3D[] = [];
     const viewDir = new THREE.Vector3(...model.view).normalize();
@@ -251,8 +280,27 @@ export default function CadViewer({ model }: { model: CadModel }) {
       return (nearest + Math.max(r / tanH, halfH / tanV)) * 1.04;
     };
 
+    // Where a part goes: where the GLB has it, moved by the rig (if it's moving it), plus the
+    // explode offset. The rig's motion is in the GLB's frame, so it's applied about `centre`.
+    const place = (p: Placed) => {
+      p.node.position.copy(p.base);
+      p.node.quaternion.copy(p.q0);
+      if (p.mq || p.mt) {
+        p.node.position.add(centre);
+        if (p.mq) {
+          p.node.position.applyQuaternion(p.mq);
+          p.node.quaternion.premultiply(p.mq);
+        }
+        if (p.mt) p.node.position.add(p.mt);
+        p.node.position.sub(centre);
+      }
+      p.node.position.addScaledVector(p.explode, explodeNow);
+    };
+
     const apply = (t: number) => {
-      for (const p of placed) p.node.position.copy(p.base).addScaledVector(p.explode, t);
+      explodeNow = t;
+      overlay.visible = t === 0;
+      for (const p of placed) place(p);
       const box = layoutBox(t);
       const centre = box.getCenter(new THREE.Vector3());
       // Keep the visitor's own zoom and angle; follow the model's centre and size.
@@ -269,10 +317,13 @@ export default function CadViewer({ model }: { model: CadModel }) {
 
     const reset = () => {
       const box = layoutBox(0);
-      for (const p of placed) p.node.position.copy(p.base);
+      explodeNow = 0;
+      overlay.visible = true;
+      for (const p of placed) place(p);
       fitDist = distanceToFit(box, viewDir);
       controls.target.copy(box.getCenter(new THREE.Vector3()));
-      camera.position.copy(controls.target).addScaledVector(viewDir, fitDist);
+      // A poster frames the whole model, shadow and all, for its card; visitors start closer in.
+      camera.position.copy(controls.target).addScaledVector(viewDir, fitDist / (poster ? 1 : (model.zoom ?? 1)));
       controls.update();
       const size = box.getSize(new THREE.Vector3());
       shadow.position.set(controls.target.x, box.min.y - 0.4, controls.target.z);
@@ -300,6 +351,8 @@ export default function CadViewer({ model }: { model: CadModel }) {
 
     const rules = (name: string): CadPart | undefined => model.parts.find((p) => name.startsWith(p.match));
     const materials = new Map<string, THREE.Material>();
+    // Meshes with an x-ray look, and both their finishes.
+    const xrays: { mesh: THREE.Mesh; normal: Finish; xray: Finish }[] = [];
     const textures = new Map<TextureKind, THREE.Texture>();
     const texture = (kind: TextureKind | null) => {
       if (!kind) return null;
@@ -308,6 +361,32 @@ export default function CadViewer({ model }: { model: CadModel }) {
     };
     const scaled = new Set<THREE.BufferGeometry>();
     let disposed = false;
+
+    /** Dress a mesh in an appearance: its surface, and a tint pass if it filters light. */
+    const finish = (mesh: THREE.Mesh, key: string, look: CadAppearance, inner: boolean): Finish => {
+      // A plate's edges are their own primitive, with a material named *_edge.
+      const edge = (mesh.userData.glbMaterial as string).endsWith('_edge');
+      const kind = textureFor(look, edge);
+      const matKey = `${key}:${inner ? 'in' : 'out'}:${kind ?? 'plain'}`;
+      if (!materials.has(matKey)) materials.set(matKey, makeSurface(look, inner, texture(kind)));
+      let tint: THREE.Mesh | null = null;
+      if (look.tint) {
+        const tintKey = `${key}:tint`;
+        if (!materials.has(tintKey)) materials.set(tintKey, makeTint(look));
+        tint = new THREE.Mesh(mesh.geometry, materials.get(tintKey)!);
+        tint.renderOrder = ORDER_TINT;
+        mesh.add(tint); // rides along when the part explodes
+      }
+      const order = look.opacity < 1 ? (inner ? ORDER_INNER : ORDER_OUTER) : 0;
+      return { material: materials.get(matKey)!, order, tint };
+    };
+    const wear = (mesh: THREE.Mesh, f: Finish, on: boolean) => {
+      if (on) {
+        mesh.material = f.material;
+        mesh.renderOrder = f.order;
+      }
+      if (f.tint) f.tint.visible = on;
+    };
 
     new GLTFLoader().load(
       model.src,
@@ -338,29 +417,37 @@ export default function CadViewer({ model }: { model: CadModel }) {
             // Keep the part's own colours, from the CAD.
           } else {
             for (const mesh of meshes) {
-              // A plate's edges are their own primitive, with a material named *_edge.
-              const edge = (mesh.material as THREE.Material).name.endsWith('_edge');
-              const kind = textureFor(look, edge);
-              const matKey = `${rule.appearance}:${rule.inner ? 'in' : 'out'}:${kind ?? 'plain'}`;
-              if (!materials.has(matKey)) materials.set(matKey, makeSurface(look, !!rule.inner, texture(kind)));
-              mesh.material = materials.get(matKey)!;
-              if (look.tint) {
-                const tintKey = `${rule.appearance}:tint`;
-                if (!materials.has(tintKey)) materials.set(tintKey, makeTint(look));
-                const tint = new THREE.Mesh(mesh.geometry, materials.get(tintKey)!);
-                tint.renderOrder = ORDER_TINT;
-                mesh.add(tint); // rides along when the part explodes
-                mesh.renderOrder = rule.inner ? ORDER_INNER : ORDER_OUTER;
+              const glbMaterial = (mesh.material as THREE.Material).name;
+              mesh.userData.glbMaterial = glbMaterial;
+              // A part with two finishes names the second by the GLB material it's on.
+              const key = rule.materials?.[glbMaterial] ?? rule.appearance;
+              const normal = finish(mesh, key, model.appearances[key] ?? look, !!rule.inner);
+              wear(mesh, normal, true);
+              const xlook = rule.xray ? model.appearances[rule.xray] : undefined;
+              if (rule.xray && xlook) {
+                const xray = finish(mesh, rule.xray, xlook, !!rule.inner);
+                wear(mesh, xray, false);
+                xrays.push({ mesh, normal, xray });
               }
             }
           }
-          placed.push({ node, base: node.position.clone(), explode: new THREE.Vector3(...rule.explode), box });
+          placed.push({
+            node,
+            base: node.position.clone(),
+            q0: node.quaternion.clone(),
+            explode: new THREE.Vector3(...rule.explode),
+            box,
+            mq: null,
+            mt: null,
+          });
         }
         // Centre the assembled model on the origin so it turns about its middle.
-        const centre = layoutBox(0).getCenter(new THREE.Vector3());
+        layoutBox(0).getCenter(centre);
         for (const p of placed) p.base.sub(centre);
         gltf.scene.updateMatrixWorld(true);
         scene.add(gltf.scene);
+        overlay.position.copy(centre).negate();
+        scene.add(overlay);
 
         // The screen: the firmware's screens, painted onto the e-paper.
         const display = model.display;
@@ -387,16 +474,42 @@ export default function CadViewer({ model }: { model: CadModel }) {
               // A short press: the button dips a millimetre and comes back.
               button.node.position.y -= 1;
               setTimeout(() => {
-                button.node.position.copy(button.base).addScaledVector(button.explode, explodeNow);
+                place(button);
                 dirty = true;
               }, 140);
             }
             dirty = true;
           };
         }
+        if (rig) {
+          const parts = new Map<string, CadRigPart>();
+          for (const p of placed) {
+            parts.set(p.node.name, {
+              name: p.node.name,
+              move: (q, t) => {
+                p.mq = q ? (p.mq ?? new THREE.Quaternion()).copy(q) : null;
+                p.mt = t ? (p.mt ?? new THREE.Vector3()).copy(t) : null;
+                place(p);
+                dirty = true;
+              },
+            });
+          }
+          handle = rig({
+            parts,
+            overlay,
+            poster,
+            setXray: (on) => {
+              for (const x of xrays) {
+                wear(x.mesh, on ? x.xray : x.normal, true);
+                wear(x.mesh, on ? x.normal : x.xray, false);
+              }
+              dirty = true;
+            },
+          });
+        }
         resize();
         reset();
-        applyRef.current = (t) => { explodeNow = t; apply(t); };
+        applyRef.current = (t) => apply(t);
         resetRef.current = () => {
           explodeNow = 0;
           setExplode(0);
@@ -443,6 +556,7 @@ export default function CadViewer({ model }: { model: CadModel }) {
       raf = requestAnimationFrame(loop);
       if (!visible) return;
       controls.update();
+      if (handle?.frame()) dirty = true;
       if (dirty) {
         renderer.render(scene, camera);
         dirty = false;
@@ -453,6 +567,7 @@ export default function CadViewer({ model }: { model: CadModel }) {
     return () => {
       disposed = true;
       cancelAnimationFrame(raf);
+      handle?.dispose();
       io.disconnect();
       ro.disconnect();
       controls.dispose();
@@ -482,7 +597,7 @@ export default function CadViewer({ model }: { model: CadModel }) {
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, [model]);
+  }, [model, rig]);
 
   return (
     <div className="cadv">
@@ -494,6 +609,7 @@ export default function CadViewer({ model }: { model: CadModel }) {
         )}
       </div>
       <div className="cadv-controls">
+        {extraControls}
         <label className="cadv-explode">
           <span>Explode</span>
           <input
