@@ -51,20 +51,6 @@ export const BUILDS: BuildEntry[] = [
     ],
   },
   {
-    slug: 'indoor-ice-ax',
-    name: 'Indoor Ice Ax',
-    kind: 'CAD',
-    tagline: 'For the gym, not the glacier.',
-    tags: ['SOLIDWORKS', 'Aluminum + wood', '12 × 24 in sheets', 'McMaster fasteners', 'Climbing'],
-    accent: 'cyan',
-    href: '/cad/indoor-ice-ax',
-    links: [
-      { label: 'Spin it in 3D', href: '/cad/indoor-ice-ax#cad' },
-      { label: 'See the cut sheets', href: '/cad/indoor-ice-ax#sheets' },
-      { label: 'Download the STEP files', href: ICE_AX_STEP_ZIP },
-    ],
-  },
-  {
     slug: 'air-engine',
     name: 'Compressed-Air Engine',
     kind: 'CAD',
@@ -76,6 +62,20 @@ export const BUILDS: BuildEntry[] = [
       { label: 'Run it in 3D', href: '/cad/air-engine#cad' },
       { label: 'See the 2° adjuster', href: '/cad/air-engine#phase' },
       { label: 'Read the analysis', href: '/cad/air-engine#analysis' },
+    ],
+  },
+  {
+    slug: 'indoor-ice-ax',
+    name: 'Indoor Ice Ax',
+    kind: 'CAD',
+    tagline: 'For the gym, not the glacier.',
+    tags: ['SOLIDWORKS', 'Aluminum + wood', '12 × 24 in sheets', 'McMaster fasteners', 'Climbing'],
+    accent: 'cyan',
+    href: '/cad/indoor-ice-ax',
+    links: [
+      { label: 'Spin it in 3D', href: '/cad/indoor-ice-ax#cad' },
+      { label: 'See the cut sheets', href: '/cad/indoor-ice-ax#sheets' },
+      { label: 'Download the STEP files', href: ICE_AX_STEP_ZIP },
     ],
   },
 ];
