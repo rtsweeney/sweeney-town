@@ -9,6 +9,7 @@ const MOVED_APPS = [
     ['/calculators/beers-per-beer', '/beers-per-beer'],
     ['/calculators/carton-packing', '/carton-packing'],
     ['/calculators/pleat-counter', '/pleat-counter'],
+    ['/calculators/pleated-filter-calculator', '/pleated-filter-calculator'],
     ['/projects/nfl-elo', '/nfl-elo'],
     ['/projects/antipode', '/antipode'],
     ['/projects/world-cup', '/world-cup'],
@@ -48,7 +49,6 @@ const nextConfig = {
             // Retired calculators — send visitors to the index rather than a 404.
             { source: '/calculators/unit-converter', destination: '/apps', permanent: false },
             { source: '/calculators/air-density', destination: '/apps', permanent: false },
-            { source: '/calculators/pleated-filter-calculator', destination: '/apps', permanent: false },
         ];
     },
 };
