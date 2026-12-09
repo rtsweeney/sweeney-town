@@ -1,4 +1,4 @@
-import { Beer, ChartLine, Earth, Package, ScanLine, Sparkles, Telescope, Trophy, type LucideProps } from 'lucide-react';
+import { Beer, ChartLine, Earth, Package, ScanLine, Sparkles, Telescope, Trophy, Wind, type LucideProps } from 'lucide-react';
 import type { AppIconName } from '@/lib/apps';
 
 const ICONS: Record<AppIconName, React.ComponentType<LucideProps>> = {
@@ -6,6 +6,7 @@ const ICONS: Record<AppIconName, React.ComponentType<LucideProps>> = {
   beer: Beer,
   package: Package,
   'scan-line': ScanLine,
+  wind: Wind,
   telescope: Telescope,
   earth: Earth,
   trophy: Trophy,

@@ -16,6 +16,7 @@ export type AppIconName =
   | 'beer'
   | 'package'
   | 'scan-line'
+  | 'wind'
   | 'telescope'
   | 'earth'
   | 'trophy'
@@ -83,6 +84,18 @@ export const APPS: AppEntry[] = [
   },
 
   // ── Everything else ──
+  {
+    slug: 'pleated-filter-calculator',
+    href: '/pleated-filter-calculator',
+    name: 'Pleated Filter Calculator',
+    shortName: 'Pleated Filter',
+    tagline: 'Pressure drop, before you build it.',
+    description:
+      'Model the initial pressure drop of a pleated air filter with the Sothen & Tatarchuk seven-region flow model, find the pleat count that minimizes it, and project fractional efficiency and MERV rating from your media data. Share a link that restores every input.',
+    tags: ['Pressure drop', 'MERV', 'Filtration', 'Chart.js'],
+    icon: 'wind',
+    accent: 'purple',
+  },
   {
     slug: 'pleat-counter',
     href: '/pleat-counter',
