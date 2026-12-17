@@ -107,6 +107,9 @@ interface FormState {
   /** Board grade for the drawings: edge crush test rating and flute profile. */
   ect: string;
   flute: string;
+  /** Drawings: cut each free corner of the minor flaps at 45°, each leg this long. */
+  clipMinorFlaps: boolean;
+  minorClip: string;
 }
 
 const PALLET_PRESETS: { id: string; label: string; len: number; wid: number }[] = [
@@ -161,6 +164,8 @@ const DEFAULT_FORM: FormState = {
   paper: 'letter',
   ect: '32',
   flute: 'C',
+  clipMinorFlaps: false,
+  minorClip: '10',
 };
 
 /** Common single- and double-wall ECT ratings (lbf/in). */
@@ -181,7 +186,7 @@ const FLUTE_OPTIONS: { id: string; label: string }[] = [
  * so a scenario link leaves them out (the drawing number and revision travel
  * separately, to name the drawing on arrival).
  */
-const DRAWING_FIELDS = ['drawings', 'company', 'project', 'drawingNo', 'revision', 'paper', 'ect', 'flute'] as const;
+const DRAWING_FIELDS = ['drawings', 'company', 'project', 'drawingNo', 'revision', 'paper', 'ect', 'flute', 'clipMinorFlaps', 'minorClip'] as const;
 
 /** Assumed pallet height: 5 in / 127 mm. Max stack height applies above the deck. */
 const PALLET_HEIGHT_MM = 127;
@@ -291,6 +296,7 @@ const LENGTH_FIELDS = [
   'overhangLen',
   'overhangWid',
   'padThickness',
+  'minorClip',
 ] as const;
 
 function convertValue(v: string, to: Units): string {
@@ -886,6 +892,16 @@ export default function CartonPackingPage() {
     ];
   }, [runCtx]);
   const drawingBoard = useMemo(() => ({ ect: form.ect, flute: form.flute }), [form.ect, form.flute]);
+  // The minor-flap clip only changes the drawings, so like the board grade it
+  // follows the form live; it is converted into the run's units, which differ
+  // if the units were switched after the run.
+  const drawingClip = useMemo(() => {
+    if (!form.clipMinorFlaps || !runCtx) return null;
+    const v = parseFloat(form.minorClip);
+    if (!isFinite(v) || v <= 0) return null;
+    if (form.units === runCtx.units) return v;
+    return form.units === 'in' ? v * 25.4 : v / 25.4;
+  }, [form.clipMinorFlaps, form.minorClip, form.units, runCtx]);
   const drawingTitle = useMemo(
     () => ({ company: form.company.trim(), project: form.project.trim(), drawingNo: form.drawingNo.trim(), revision: form.revision.trim() }),
     [form.company, form.project, form.drawingNo, form.revision],
@@ -1239,6 +1255,20 @@ export default function CartonPackingPage() {
                     </select>
                   </label>
                 </div>
+                <Toggle
+                  label="Clip the minor flap corners"
+                  checked={form.clipMinorFlaps}
+                  onChange={(v) => set('clipMinorFlaps', v)}
+                  hint="Cuts each free corner of every minor flap at 45° on the blank drawings. Drawings only: the blank is still cut from the same rectangle, so blank size and board don't change."
+                />
+                {form.clipMinorFlaps && (
+                  <NumField
+                    label={`Clip size (${u})`}
+                    value={form.minorClip}
+                    onChange={(v) => set('minorClip', v)}
+                    hint="Length of each leg of the 45° clip."
+                  />
+                )}
                 <details className="cpk-objcompare cpk-ectguide">
                   <summary>Which ECT rating?</summary>
                   <p>
@@ -1685,6 +1715,7 @@ export default function CartonPackingPage() {
                 wall={runCtx.settings.wall}
                 glueFlap={runCtx.settings.glueFlap}
                 board={drawingBoard}
+                minorClip={drawingClip}
                 totalPrisms={result.totalPrisms}
                 objective={OBJECTIVES.find((o) => o.id === runCtx.settings.objective)?.label ?? ''}
                 params={drawingParams}

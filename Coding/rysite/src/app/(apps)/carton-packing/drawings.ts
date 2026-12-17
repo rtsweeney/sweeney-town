@@ -136,6 +136,12 @@ export interface DrawingInput {
   glueFlap: number;
   /** Board grade printed on the sheets: ECT rating and flute profile. */
   board: { ect: string; flute: string };
+  /**
+   * Leg of the 45° clip cut off each free corner of every minor flap, in
+   * the working unit; null leaves the corners square. Drawing only: the
+   * blank is still the full rectangle, so area and board are unchanged.
+   */
+  minorClip: number | null;
   /** Prism SKUs submitted (some may have been skipped as unpackable). */
   totalPrisms: number;
   objective: string;
@@ -377,6 +383,7 @@ function scheduleSheets(input: DrawingInput, pages: ScheduleRow[][], total: numb
         `Style: regular slotted container (RSC, FEFCO 0201). Board: ${boardGrade(input)}; caliper t = ${d(input.wall)} ${units}.`,
         `Inside dimensions govern. Outside = inside + 2t on L and W, + 4t on D.`,
         `Blank = glue flap ${d(input.glueFlap)} + 2(L + t) + 2(W + t) long × (W + t) + D + 2t wide; every flap (W + t)/2 deep. Board per year = blank area × cartons per year.`,
+        ...(input.minorClip ? [`Minor flap corners clipped ${d(input.minorClip)} ${units} × 45° on every blank.`] : []),
         `One prism SKU per carton. Cartons per year round each SKU's annual usage up to whole cartons.`,
         `Scan a sheet's QR code to open this scenario, with 3D carton and pallet views, in the Carton Packing Optimizer.`,
       ];
@@ -500,9 +507,17 @@ const SCALES = [1, 2, 2.5, 4, 5, 8, 10, 15, 20, 25, 30, 40, 50, 75, 100, 150, 20
 /**
  * The flat RSC blank as a die-line at a standard scale: cuts solid, scores
  * dashed, slots between the flaps, a tapered glue flap, flute direction, and
- * dimension chains. Returns the scale denominator (1:n).
+ * dimension chains. With `minorClip`, each free corner of every minor flap is
+ * cut at 45°. Returns the scale denominator (1:n) and the clip drawn (0 for
+ * none), which is held small enough to leave each flap a straight edge.
  */
-function drawBlank(ink: Ink, blank: BlankSpec, units: Units, box: { x: number; y: number; w: number; h: number }): number {
+function drawBlank(
+  ink: Ink,
+  blank: BlankSpec,
+  units: Units,
+  box: { x: number; y: number; w: number; h: number },
+  minorClip: number | null,
+): { n: number; clip: number } {
   const toMm = units === 'in' ? 25.4 : 1;
   const pad = { l: 15, r: 11, t: 12, b: 12 };
   const availW = box.w - pad.l - pad.r;
@@ -521,12 +536,20 @@ function drawBlank(ink: Ink, blank: BlankSpec, units: Units, box: { x: number; y
   const slot = Math.min(units === 'in' ? 0.25 : 6, Math.min(Lp, Wp) * 0.05);
   const cut = (p: Pt[]) => ink.poly(p.map(([x, y]) => [X(x), Y(y)] as Pt), false, { stroke: INK, lw: 0.3 });
   const score = (x1: number, y1: number, x2: number, y2: number) => ink.line(X(x1), Y(y1), X(x2), Y(y2), 0.2, INK, [1.4, 0.9]);
+  // A clip never takes more than half the flap's depth or a third of its width.
+  const clip = minorClip && minorClip > 0 ? Math.min(minorClip, f / 2, (Wp - slot) / 3) : 0;
 
   panels.forEach((p, i) => {
     const xl = p.a + (i > 0 ? slot / 2 : 0);
     const xr = p.b - (i < 3 ? slot / 2 : 0);
-    cut([[xl, f], [xl, 0], [xr, 0], [xr, f]]);
-    cut([[xl, Wb - f], [xl, Wb], [xr, Wb], [xr, Wb - f]]);
+    const c = p.major ? 0 : clip;
+    if (c > 0) {
+      cut([[xl, f], [xl, c], [xl + c, 0], [xr - c, 0], [xr, c], [xr, f]]);
+      cut([[xl, Wb - f], [xl, Wb - c], [xl + c, Wb], [xr - c, Wb], [xr, Wb - c], [xr, Wb - f]]);
+    } else {
+      cut([[xl, f], [xl, 0], [xr, 0], [xr, f]]);
+      cut([[xl, Wb - f], [xl, Wb], [xr, Wb], [xr, Wb - f]]);
+    }
     if (i < 3) {
       const nxt = panels[i + 1].a + slot / 2;
       cut([[xr, f], [nxt, f]]);
@@ -571,7 +594,7 @@ function drawBlank(ink: Ink, blank: BlankSpec, units: Units, box: { x: number; y
   const left = X(0) - 5.5;
   [[0, f], [f, Wb - f], [Wb - f, Wb]].forEach(([a, b]) => dimV(ink, Y(a), Y(b), left, X(0), d(b - a)));
   dimV(ink, Y(0), Y(Wb), X(Lb) + 7, X(Lb), `${d(Wb)}  BLANK WIDTH`);
-  return n;
+  return { n, clip };
 }
 
 function cartonSheet(input: DrawingInput, carton: CartonSpec, sheetNo: number, total: number): Sheet {
@@ -591,8 +614,9 @@ function cartonSheet(input: DrawingInput, carton: CartonSpec, sheetNo: number, t
   ink.text(54, 112, fitText(`${top.prism.name}: ${packing(top)} = ${top.unitsPerCarton}/carton${more}`, 2.2, 92), 2.2, { anchor: 'middle' });
 
   // Blank.
-  const n = drawBlank(ink, carton.blank, units, { x: 104, y: 28, w: 152, h: 86 });
-  ink.text(104, 26.5, `FLAT BLANK · SCALE 1:${n} · DIMENSIONS SCORE TO SCORE`, 1.9, { bold: true, c: DIM });
+  const { n, clip } = drawBlank(ink, carton.blank, units, { x: 104, y: 28, w: 152, h: 86 }, input.minorClip);
+  const clipNote = clip > 0 ? ` · MINOR FLAP CORNERS CLIPPED ${d(clip)} × 45°` : '';
+  ink.text(104, 26.5, fitText(`FLAT BLANK · SCALE 1:${n} · DIMENSIONS SCORE TO SCORE${clipNote}`, 1.9, 116, true), 1.9, { bold: true, c: DIM });
   const lx = 222;
   ink.line(lx, 25.9, lx + 5, 25.9, 0.3, INK);
   ink.text(lx + 6, 26.5, 'CUT', 1.8, { c: DIM });
