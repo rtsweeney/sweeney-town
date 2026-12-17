@@ -29,6 +29,7 @@ import { AllowanceDiagram, BlankLimitDiagram, ConfigGlyph, EffMeter, fmt, IsoCar
 import { STACK_SAFETY, stackCheck, weightText } from './strength';
 import { areaUnit, areaValue, blankDims, fmtArea, fmtFixed, fmtLen, specArea, specAreaValue, specDim, specDims3, type Paper, type Units } from './format';
 import { decodePayload, encodePayload, shareUrl, solutionFingerprint, tokenFromHash, type SharePayload } from './share';
+import type { MinorCutStyle } from './drawings';
 
 // The drawing set (QR encoder + PDF writer) loads only once drawings are switched on.
 const DrawingSheets = dynamic(() => import('./DrawingSheets'), {
@@ -108,11 +109,14 @@ interface FormState {
   ect: string;
   flute: string;
   /**
-   * Drawings: taper both sides of every minor flap, this much narrower at the
-   * tip than at the score line (the usual blank spec for automatic case erectors).
+   * Drawings: narrow the minor flaps' tips for an automatic case erector, in
+   * one of the cuts erector makers specify, each with its own size.
    */
-  taperMinorFlaps: boolean;
+  cutMinorFlaps: boolean;
+  minorCutStyle: MinorCutStyle;
   minorTaper: string;
+  minorBevel: string;
+  minorClip: string;
 }
 
 const PALLET_PRESETS: { id: string; label: string; len: number; wid: number }[] = [
@@ -167,8 +171,11 @@ const DEFAULT_FORM: FormState = {
   paper: 'letter',
   ect: '32',
   flute: 'C',
-  taperMinorFlaps: false,
+  cutMinorFlaps: false,
+  minorCutStyle: 'taper',
   minorTaper: '6',
+  minorBevel: '16',
+  minorClip: '10',
 };
 
 /** Common single- and double-wall ECT ratings (lbf/in). */
@@ -185,11 +192,38 @@ const FLUTE_OPTIONS: { id: string; label: string }[] = [
 ];
 
 /**
+ * The minor flap cuts erector makers' corrugated specs give, each with the
+ * form field that holds its size (how far each side comes in at the tip).
+ */
+const MINOR_CUTS: { id: MinorCutStyle; label: string; field: 'minorTaper' | 'minorBevel' | 'minorClip'; size: string }[] = [
+  { id: 'taper', label: 'Full taper (Combi, Douglas)', field: 'minorTaper', size: 'Taper per side' },
+  { id: 'bevel', label: 'Tip bevel (Worldepack)', field: 'minorBevel', size: 'Bevel per side' },
+  { id: 'clip', label: '45° corner clip', field: 'minorClip', size: 'Clip leg' },
+];
+
+function minorCutOption(style: MinorCutStyle) {
+  return MINOR_CUTS.find((c) => c.id === style) ?? MINOR_CUTS[0];
+}
+
+/** What the size means for each cut, and the erector maker's guide for it. */
+function minorCutHint(style: MinorCutStyle, wall: string, u: string): string {
+  if (style === 'taper') {
+    return 'How much narrower each side of a minor flap is at its tip, the cut running the full depth of the flap. Combi asks for ¼–½ in (6–13 mm); Douglas Machine for a slight taper.';
+  }
+  if (style === 'bevel') {
+    const t = parseFloat(wall);
+    const guide = isFinite(t) && t > 0 ? `: ${Math.round(t * 4 * 1000) / 1000} ${u} for your ${t} ${u} board` : '';
+    return `How far each side comes in at the tip, the cut running over the outer third of the flap. Worldepack's rule is about 4 × the board caliper${guide}.`;
+  }
+  return "Each leg of the 45° cut taken off the minor flap's two free corners.";
+}
+
+/**
  * Title-block fields: they label the drawings but never change the results,
  * so a scenario link leaves them out (the drawing number and revision travel
  * separately, to name the drawing on arrival).
  */
-const DRAWING_FIELDS = ['drawings', 'company', 'project', 'drawingNo', 'revision', 'paper', 'ect', 'flute', 'taperMinorFlaps', 'minorTaper'] as const;
+const DRAWING_FIELDS = ['drawings', 'company', 'project', 'drawingNo', 'revision', 'paper', 'ect', 'flute', 'cutMinorFlaps', 'minorCutStyle', 'minorTaper', 'minorBevel', 'minorClip'] as const;
 
 /** Assumed pallet height: 5 in / 127 mm. Max stack height applies above the deck. */
 const PALLET_HEIGHT_MM = 127;
@@ -300,6 +334,8 @@ const LENGTH_FIELDS = [
   'overhangWid',
   'padThickness',
   'minorTaper',
+  'minorBevel',
+  'minorClip',
 ] as const;
 
 function convertValue(v: string, to: Units): string {
@@ -323,6 +359,7 @@ function restoreForm(saved: Partial<FormState> & { maxSide?: string; sizeLimit?:
   delete fields.maxSide;
   if (fields.sizeLimit === 'blank' && fields.blankLimits === undefined) fields.blankLimits = true;
   delete fields.sizeLimit;
+  if (fields.minorCutStyle !== undefined && !MINOR_CUTS.some((c) => c.id === fields.minorCutStyle)) delete fields.minorCutStyle;
   const form: FormState = { ...DEFAULT_FORM, ...fields, configs: { ...DEFAULT_FORM.configs, ...(fields.configs ?? {}) } };
   if (form.units === 'in') {
     for (const key of LENGTH_FIELDS) {
@@ -895,16 +932,17 @@ export default function CartonPackingPage() {
     ];
   }, [runCtx]);
   const drawingBoard = useMemo(() => ({ ect: form.ect, flute: form.flute }), [form.ect, form.flute]);
-  // The minor-flap taper only changes the drawings, so like the board grade it
+  // The minor flap cut only changes the drawings, so like the board grade it
   // follows the form live; it is converted into the run's units, which differ
   // if the units were switched after the run.
-  const drawingTaper = useMemo(() => {
-    if (!form.taperMinorFlaps || !runCtx) return null;
-    const v = parseFloat(form.minorTaper);
+  const minorCutSize = form[minorCutOption(form.minorCutStyle).field];
+  const drawingMinorCut = useMemo(() => {
+    if (!form.cutMinorFlaps || !runCtx) return null;
+    const v = parseFloat(minorCutSize);
     if (!isFinite(v) || v <= 0) return null;
-    if (form.units === runCtx.units) return v;
-    return form.units === 'in' ? v * 25.4 : v / 25.4;
-  }, [form.taperMinorFlaps, form.minorTaper, form.units, runCtx]);
+    const size = form.units === runCtx.units ? v : form.units === 'in' ? v * 25.4 : v / 25.4;
+    return { style: form.minorCutStyle, size };
+  }, [form.cutMinorFlaps, form.minorCutStyle, minorCutSize, form.units, runCtx]);
   const drawingTitle = useMemo(
     () => ({ company: form.company.trim(), project: form.project.trim(), drawingNo: form.drawingNo.trim(), revision: form.revision.trim() }),
     [form.company, form.project, form.drawingNo, form.revision],
@@ -1260,17 +1298,29 @@ export default function CartonPackingPage() {
                 </div>
                 <Toggle
                   label="Taper the minor flaps (automatic case erector)"
-                  checked={form.taperMinorFlaps}
-                  onChange={(v) => set('taperMinorFlaps', v)}
-                  hint="Angles both sides of every minor flap in from the slot at the score line to a narrower tip, so the minor flaps clear the major flaps as the erector folds them. Drawings only: the blank is still cut from the same rectangle, so blank size and board don't change."
+                  checked={form.cutMinorFlaps}
+                  onChange={(v) => set('cutMinorFlaps', v)}
+                  hint="Narrows the tip of every minor flap so the minor flaps clear the major flaps as the erector folds them. Drawings only: the blank is still cut from the same rectangle, so blank size and board don't change."
                 />
-                {form.taperMinorFlaps && (
-                  <NumField
-                    label={`Taper per side (${u})`}
-                    value={form.minorTaper}
-                    onChange={(v) => set('minorTaper', v)}
-                    hint="How much narrower each side of a minor flap is at its tip. Erector makers ask for ¼–½ in (6–13 mm); 6 mm is the usual starting point."
-                  />
+                {form.cutMinorFlaps && (
+                  <>
+                    <div className="cpk-three">
+                      <label className="cpk-field" style={{ gridColumn: 'span 2' }}>
+                        <span className="cpk-label">Cut</span>
+                        <select value={form.minorCutStyle} onChange={(e) => set('minorCutStyle', e.target.value as MinorCutStyle)}>
+                          {MINOR_CUTS.map((c) => (
+                            <option key={c.id} value={c.id}>{c.label}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <NumField
+                        label={`${minorCutOption(form.minorCutStyle).size} (${u})`}
+                        value={minorCutSize}
+                        onChange={(v) => set(minorCutOption(form.minorCutStyle).field, v)}
+                      />
+                    </div>
+                    <p className="cpk-hint">{minorCutHint(form.minorCutStyle, form.wall, u)}</p>
+                  </>
                 )}
                 <details className="cpk-objcompare cpk-ectguide">
                   <summary>Which ECT rating?</summary>
@@ -1718,7 +1768,7 @@ export default function CartonPackingPage() {
                 wall={runCtx.settings.wall}
                 glueFlap={runCtx.settings.glueFlap}
                 board={drawingBoard}
-                minorTaper={drawingTaper}
+                minorCut={drawingMinorCut}
                 totalPrisms={result.totalPrisms}
                 objective={OBJECTIVES.find((o) => o.id === runCtx.settings.objective)?.label ?? ''}
                 params={drawingParams}
