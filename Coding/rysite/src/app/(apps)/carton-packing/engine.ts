@@ -16,24 +16,25 @@
 //    Each allowance is the total extra space added to that inner dimension.
 //  · Outer dims:  OL = IL + 2·wall, OW = IW + 2·wall, OD = ID + 4·wall
 //    (side walls once per side; top + bottom flap stacks ≈ 2 plies each).
-//  · Size limits, one of two kinds (Settings.sizeLimit):
-//    'sides' — each outer dim has its own max single side length:
+//  · Size limits:
+//    Side lengths, always — each outer dim has its own max single side length:
 //      OL ≤ maxMajor, OW ≤ maxMinor, OD ≤ maxDepth, so the inner caps are
 //      maxMajor − 2·wall, maxMinor − 2·wall and maxDepth − 4·wall.
-//    'blank' — a carton-forming machine's limits on the flat blank, score to
-//      score (see Blank below): one major plus one minor panel, and the
-//      depth plus one flap (every flap is the same depth, so any one):
+//    Blank limits, on top when Settings.blankLimits is set — a carton-forming
+//      machine's limits on the flat blank, score to score (see Blank below):
+//      one major plus one minor panel, and the depth plus one flap (every
+//      flap is the same depth, so any one):
 //        (L + t) + (W + t)      ≤ maxMajorMinor  →  L + W   ≤ maxMajorMinor − 2t
 //        (D + 2t) + (W + t) / 2 ≤ maxDepthFlap   →  D + W/2 ≤ maxDepthFlap − 2.5t
-//      W is in both sums, so no side has a cap of its own; each design is
-//      checked against both sums (withinSizeLimit).
+//      W is in both sums, so they can't be split into per-side caps; each
+//      design is checked against both exactly (withinSizeLimit).
 //  · Closing constraint: W never exceeds L. On an RSC the two minor flaps each
 //    span half the width and fold across L, so a carton with W > L cannot be
 //    closed normally. L is a free dimension, so when the stack is deeper than
 //    the packed row is wide, L is widened to W — dead space beside the column,
 //    contents still aligned — instead of rejecting the carton. Because L must
-//    reach W, the stack is held under L's cap as well as W's own (under blank
-//    limits, to half the L + W sum).
+//    reach W, the stack is held under L's cap as well as W's own (and, with
+//    blank limits on, to half the L + W sum).
 //  · Blank (RSC, FEFCO 0201) from the inside dims and the caliper t:
 //      panels  L + t, W + t, L + t, W + t, score to score
 //      flaps   (W + t) / 2 deep, every flap, so the major flaps meet mid-W
@@ -99,12 +100,6 @@ export const COLUMN_CONFIGS: ColumnConfig[] = [
 
 export type ObjectiveId = 'wfpp' | 'pallets' | 'weff';
 
-/**
- * How carton size is limited: 'sides' caps each outside dimension on its own;
- * 'blank' caps the two sums a carton-forming machine sets for its blanks.
- */
-export type SizeLimit = 'sides' | 'blank';
-
 export interface PadSettings {
   enabled: boolean;
   thickness: number;
@@ -117,20 +112,20 @@ export interface Settings {
   goalSkus: number;
   /** Simulated K range is goal ± kSpread (clamped to [1, prism count]). */
   kSpread: number;
-  /** Which of the two kinds of size limit below applies; the other is ignored. */
-  sizeLimit: SizeLimit;
   /**
-   * 'sides': max single side length of each carton outer dimension: the
-   * major-flap side (L), the minor-flap side (W), and the depth (D). Each
-   * axis is capped on its own.
+   * Max single side length of each carton outer dimension: the major-flap
+   * side (L), the minor-flap side (W), and the depth (D). Each axis is capped
+   * on its own. Always applied.
    */
   maxMajor: number;
   maxMinor: number;
   maxDepth: number;
+  /** Also hold every carton to the blank limits below, on top of the side caps. */
+  blankLimits: boolean;
   /**
-   * 'blank': max lengths on the flat blank, score to score. maxMajorMinor
-   * caps one major plus one minor panel, (L + t) + (W + t); maxDepthFlap
-   * caps the depth plus one flap, (D + 2t) + (W + t) / 2.
+   * Blank limits, score to score on the flat blank. maxMajorMinor caps one
+   * major plus one minor panel, (L + t) + (W + t); maxDepthFlap caps the
+   * depth plus one flap, (D + 2t) + (W + t) / 2. Ignored unless blankLimits.
    */
   maxMajorMinor: number;
   maxDepthFlap: number;
@@ -357,9 +352,9 @@ interface Paddings {
   padW: number;
   /**
    * Inner caps: each axis's outer cap less the board that axis adds outside.
-   * Under blank limits a side has no cap of its own, so these are each sum
-   * with its other side at zero: loose bounds that only prune the search,
-   * while withinSizeLimit checks each design against the sums exactly.
+   * These are the side caps alone, even with blank limits on, so a reason
+   * that names a side cap is never caused by a blank limit; the blank sums
+   * are checked on their own (withinSizeLimit, blankViable).
    */
   maxInnerL: number;
   maxInnerD: number;
@@ -369,36 +364,24 @@ interface Paddings {
    * widened to at least W so the flaps can close, so L's cap bounds it too.
    */
   maxStackW: number;
-  /** Blank limits only: the caps on inside L + W and on inside D + W/2. */
+  /** With blank limits on: the caps on inside L + W and on inside D + W/2. */
   blank: { lw: number; df: number } | null;
 }
 
 function paddings(s: Settings): Paddings {
-  const base = { padL: s.allowMajor, padD: s.allowDepth, padW: s.allowMinor };
-  if (s.sizeLimit === 'blank') {
-    // (L + t) + (W + t) ≤ maxMajorMinor and (D + 2t) + (W + t)/2 ≤ maxDepthFlap,
-    // that is L + W ≤ lw and D + W/2 ≤ df.
-    const lw = s.maxMajorMinor - 2 * s.wall;
-    const df = s.maxDepthFlap - 2.5 * s.wall;
-    return {
-      ...base,
-      maxInnerL: lw,
-      maxInnerD: df,
-      maxInnerW: Math.min(lw, 2 * df),
-      // W ≤ L, so W can take at most half of the L + W sum.
-      maxStackW: Math.min(lw / 2, 2 * df),
-      blank: { lw, df },
-    };
-  }
   const maxInnerL = s.maxMajor - 2 * s.wall;
   const maxInnerW = s.maxMinor - 2 * s.wall;
   return {
-    ...base,
+    padL: s.allowMajor,
+    padD: s.allowDepth,
+    padW: s.allowMinor,
     maxInnerL,
     maxInnerD: s.maxDepth - 4 * s.wall,
     maxInnerW,
     maxStackW: Math.min(maxInnerW, maxInnerL),
-    blank: null,
+    // (L + t) + (W + t) ≤ maxMajorMinor and (D + 2t) + (W + t)/2 ≤ maxDepthFlap,
+    // that is L + W ≤ lw and D + W/2 ≤ df.
+    blank: s.blankLimits ? { lw: s.maxMajorMinor - 2 * s.wall, df: s.maxDepthFlap - 2.5 * s.wall } : null,
   };
 }
 
@@ -415,14 +398,13 @@ export function blankMeasures(b: Pick<BlankSpec, 'panelL' | 'panelW' | 'depth' |
   return { majorMinor: b.panelL + b.panelW, depthFlap: b.depth + b.flap };
 }
 
-/** Whether a carton with these inside dims is within the size limit in force. */
+/** Whether a carton with these inside dims is within the size limits in force. */
 export function withinSizeLimit(inner: Dims, s: Settings): boolean {
-  if (s.sizeLimit === 'blank') {
-    const m = blankMeasures(blankFor(inner, s.wall, s.glueFlap));
-    return m.majorMinor <= s.maxMajorMinor + EPS && m.depthFlap <= s.maxDepthFlap + EPS;
-  }
   const out = innerToOuter(inner, s.wall);
-  return out.l <= s.maxMajor + EPS && out.w <= s.maxMinor + EPS && out.d <= s.maxDepth + EPS;
+  if (out.l > s.maxMajor + EPS || out.w > s.maxMinor + EPS || out.d > s.maxDepth + EPS) return false;
+  if (!s.blankLimits) return true;
+  const m = blankMeasures(blankFor(inner, s.wall, s.glueFlap));
+  return m.majorMinor <= s.maxMajorMinor + EPS && m.depthFlap <= s.maxDepthFlap + EPS;
 }
 
 /** Flat RSC (FEFCO 0201) blank for the given inside dims; see the model notes. */
@@ -776,7 +758,8 @@ export function bestCartonForGroup(idxs: number[], oriented: OrientedPrism[], ct
     const minTiers = Math.min(...tiersVals);
     const lMin = Math.max(...ms.map(({ op }) => minCols * op.dl + pad.padL));
     const dMin = Math.max(...ms.map(({ op }) => minTiers * op.dd + pad.padD));
-    stackCap = Math.min(stackCap, pad.blank.lw - lMin, 2 * (pad.blank.df - dMin));
+    // W ≤ L as well, so W can take at most half of the L + W sum.
+    stackCap = Math.min(stackCap, pad.blank.lw / 2, pad.blank.lw - lMin, 2 * (pad.blank.df - dMin));
   }
 
   // Stack-width candidates: tight for some member. Prescribed-count members'
@@ -1221,8 +1204,14 @@ function feasibilityIssue(op: OrientedPrism, ctx: EvalContext): string | null {
     return { l: Math.max(c.cols * op.dl + pad.padL, w), w, d: c.tiers * op.dd + pad.padD };
   };
 
-  const viable = pad.blank ? blankViable(op, ctx, minStack, innerFor) : sidesViable(op, ctx, minStack);
+  // The side caps always apply; the blank limits, when on, are checked on
+  // the configurations that pass them.
+  let viable = sidesViable(op, ctx, minStack);
   if (typeof viable === 'string') return viable;
+  if (pad.blank) {
+    viable = blankViable(op, ctx, viable, minStack, innerFor);
+    if (typeof viable === 'string') return viable;
+  }
 
   const fitsPallet = viable.some(
     (c) => cartonsPerPallet(innerToOuter(innerFor(c, minStack(c)!), settings.wall), settings, ctx.tileCache) > 0,
@@ -1296,12 +1285,18 @@ function sidesViable(op: OrientedPrism, ctx: EvalContext, minStack: MinStack): C
 }
 
 /**
- * Blank limits: the enabled configurations whose smallest carton is within
- * both of the machine's blank sums, or why none is. W is in both sums, so a
- * deeper stack can push either one over.
+ * Blank limits: of the configurations that fit the side caps, those whose
+ * smallest carton is also within both of the machine's blank sums, or why
+ * none is. W is in both sums, so a deeper stack can push either one over.
  */
-function blankViable(op: OrientedPrism, ctx: EvalContext, minStack: MinStack, innerFor: InnerFor): ColumnConfig[] | string {
-  const { settings, configs } = ctx;
+function blankViable(
+  op: OrientedPrism,
+  ctx: EvalContext,
+  configs: ColumnConfig[],
+  minStack: MinStack,
+  innerFor: InnerFor,
+): ColumnConfig[] | string {
+  const { settings } = ctx;
   const check = (inner: Dims) => {
     const m = blankMeasures(blankFor(inner, settings.wall, settings.glueFlap));
     return { lw: m.majorMinor <= settings.maxMajorMinor + EPS, df: m.depthFlap <= settings.maxDepthFlap + EPS };
@@ -1320,7 +1315,7 @@ function blankViable(op: OrientedPrism, ctx: EvalContext, minStack: MinStack, in
   // none of those is within the limits, no count is.
   const oneDeep = configs.map((c) => check(innerFor(c, 1)));
   if (!oneDeep.some((k) => k.lw && k.df)) {
-    return `it is over ${over(oneDeep)} with every enabled packing orientation, even one prism deep`;
+    return `it is over ${over(oneDeep)} with every enabled packing orientation that fits the max side lengths, even one prism deep`;
   }
 
   const stackable = configs.filter((c) => minStack(c) != null);
@@ -1328,8 +1323,8 @@ function blankViable(op: OrientedPrism, ctx: EvalContext, minStack: MinStack, in
   const viable = stackable.filter((_, i) => checks[i].lw && checks[i].df);
   if (viable.length > 0) return viable;
   return op.fixed != null
-    ? `its set count of ${op.fixed} per carton puts it over ${over(checks)} with every enabled packing orientation that splits it evenly — lower the count or raise the limit`
-    : `reaching the minimum ${settings.minUnitsPerCarton} prisms per carton puts it over ${over(checks)} with every enabled packing orientation — lower the minimum, enable another orientation, or raise the limit`;
+    ? `its set count of ${op.fixed} per carton puts it over ${over(checks)} with every enabled packing orientation that splits it evenly within the max side lengths — lower the count or raise the limit`
+    : `reaching the minimum ${settings.minUnitsPerCarton} prisms per carton puts it over ${over(checks)} with every enabled packing orientation that fits the max side lengths — lower the minimum, enable another orientation, or raise the limit`;
 }
 
 export async function solve(
