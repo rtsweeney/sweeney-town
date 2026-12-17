@@ -16,15 +16,24 @@
 //    Each allowance is the total extra space added to that inner dimension.
 //  · Outer dims:  OL = IL + 2·wall, OW = IW + 2·wall, OD = ID + 4·wall
 //    (side walls once per side; top + bottom flap stacks ≈ 2 plies each).
-//  · Size caps: each outer dim has its own max single side length —
-//    OL ≤ maxMajor, OW ≤ maxMinor, OD ≤ maxDepth — so the inner caps are
-//    maxMajor − 2·wall, maxMinor − 2·wall and maxDepth − 4·wall.
+//  · Size limits, one of two kinds (Settings.sizeLimit):
+//    'sides' — each outer dim has its own max single side length:
+//      OL ≤ maxMajor, OW ≤ maxMinor, OD ≤ maxDepth, so the inner caps are
+//      maxMajor − 2·wall, maxMinor − 2·wall and maxDepth − 4·wall.
+//    'blank' — a carton-forming machine's limits on the flat blank, score to
+//      score (see Blank below): one major plus one minor panel, and the
+//      depth plus one flap (every flap is the same depth, so any one):
+//        (L + t) + (W + t)      ≤ maxMajorMinor  →  L + W   ≤ maxMajorMinor − 2t
+//        (D + 2t) + (W + t) / 2 ≤ maxDepthFlap   →  D + W/2 ≤ maxDepthFlap − 2.5t
+//      W is in both sums, so no side has a cap of its own; each design is
+//      checked against both sums (withinSizeLimit).
 //  · Closing constraint: W never exceeds L. On an RSC the two minor flaps each
 //    span half the width and fold across L, so a carton with W > L cannot be
 //    closed normally. L is a free dimension, so when the stack is deeper than
 //    the packed row is wide, L is widened to W — dead space beside the column,
 //    contents still aligned — instead of rejecting the carton. Because L must
-//    reach W, the stack is held under L's cap as well as W's own.
+//    reach W, the stack is held under L's cap as well as W's own (under blank
+//    limits, to half the L + W sum).
 //  · Blank (RSC, FEFCO 0201) from the inside dims and the caliper t:
 //      panels  L + t, W + t, L + t, W + t, score to score
 //      flaps   (W + t) / 2 deep, every flap, so the major flaps meet mid-W
@@ -90,6 +99,12 @@ export const COLUMN_CONFIGS: ColumnConfig[] = [
 
 export type ObjectiveId = 'wfpp' | 'pallets' | 'weff';
 
+/**
+ * How carton size is limited: 'sides' caps each outside dimension on its own;
+ * 'blank' caps the two sums a carton-forming machine sets for its blanks.
+ */
+export type SizeLimit = 'sides' | 'blank';
+
 export interface PadSettings {
   enabled: boolean;
   thickness: number;
@@ -102,14 +117,23 @@ export interface Settings {
   goalSkus: number;
   /** Simulated K range is goal ± kSpread (clamped to [1, prism count]). */
   kSpread: number;
+  /** Which of the two kinds of size limit below applies; the other is ignored. */
+  sizeLimit: SizeLimit;
   /**
-   * Max single side length of each carton outer dimension: the major-flap
-   * side (L), the minor-flap side (W), and the depth (D). Each axis is capped
-   * on its own.
+   * 'sides': max single side length of each carton outer dimension: the
+   * major-flap side (L), the minor-flap side (W), and the depth (D). Each
+   * axis is capped on its own.
    */
   maxMajor: number;
   maxMinor: number;
   maxDepth: number;
+  /**
+   * 'blank': max lengths on the flat blank, score to score. maxMajorMinor
+   * caps one major plus one minor panel, (L + t) + (W + t); maxDepthFlap
+   * caps the depth plus one flap, (D + 2t) + (W + t) / 2.
+   */
+  maxMajorMinor: number;
+  maxDepthFlap: number;
   /** Enabled column-configuration ids (subset of COLUMN_CONFIGS). */
   allowedConfigs: string[];
   /** Total extra space added to each carton inner dimension (push-in room). */
@@ -331,7 +355,12 @@ interface Paddings {
   padL: number;
   padD: number;
   padW: number;
-  /** Inner caps: each axis's outer cap less the board that axis adds outside. */
+  /**
+   * Inner caps: each axis's outer cap less the board that axis adds outside.
+   * Under blank limits a side has no cap of its own, so these are each sum
+   * with its other side at zero: loose bounds that only prune the search,
+   * while withinSizeLimit checks each design against the sums exactly.
+   */
   maxInnerL: number;
   maxInnerD: number;
   maxInnerW: number;
@@ -340,24 +369,60 @@ interface Paddings {
    * widened to at least W so the flaps can close, so L's cap bounds it too.
    */
   maxStackW: number;
+  /** Blank limits only: the caps on inside L + W and on inside D + W/2. */
+  blank: { lw: number; df: number } | null;
 }
 
 function paddings(s: Settings): Paddings {
+  const base = { padL: s.allowMajor, padD: s.allowDepth, padW: s.allowMinor };
+  if (s.sizeLimit === 'blank') {
+    // (L + t) + (W + t) ≤ maxMajorMinor and (D + 2t) + (W + t)/2 ≤ maxDepthFlap,
+    // that is L + W ≤ lw and D + W/2 ≤ df.
+    const lw = s.maxMajorMinor - 2 * s.wall;
+    const df = s.maxDepthFlap - 2.5 * s.wall;
+    return {
+      ...base,
+      maxInnerL: lw,
+      maxInnerD: df,
+      maxInnerW: Math.min(lw, 2 * df),
+      // W ≤ L, so W can take at most half of the L + W sum.
+      maxStackW: Math.min(lw / 2, 2 * df),
+      blank: { lw, df },
+    };
+  }
   const maxInnerL = s.maxMajor - 2 * s.wall;
   const maxInnerW = s.maxMinor - 2 * s.wall;
   return {
-    padL: s.allowMajor,
-    padD: s.allowDepth,
-    padW: s.allowMinor,
+    ...base,
     maxInnerL,
     maxInnerD: s.maxDepth - 4 * s.wall,
     maxInnerW,
     maxStackW: Math.min(maxInnerW, maxInnerL),
+    blank: null,
   };
 }
 
 export function innerToOuter(inner: Dims, wall: number): Dims {
   return { l: inner.l + 2 * wall, w: inner.w + 2 * wall, d: inner.d + 4 * wall };
+}
+
+/**
+ * The two blank lengths a carton-forming machine limits, score to score: one
+ * major plus one minor panel (the case's length when folded flat), and the
+ * depth plus one flap.
+ */
+export function blankMeasures(b: Pick<BlankSpec, 'panelL' | 'panelW' | 'depth' | 'flap'>): { majorMinor: number; depthFlap: number } {
+  return { majorMinor: b.panelL + b.panelW, depthFlap: b.depth + b.flap };
+}
+
+/** Whether a carton with these inside dims is within the size limit in force. */
+export function withinSizeLimit(inner: Dims, s: Settings): boolean {
+  if (s.sizeLimit === 'blank') {
+    const m = blankMeasures(blankFor(inner, s.wall, s.glueFlap));
+    return m.majorMinor <= s.maxMajorMinor + EPS && m.depthFlap <= s.maxDepthFlap + EPS;
+  }
+  const out = innerToOuter(inner, s.wall);
+  return out.l <= s.maxMajor + EPS && out.w <= s.maxMinor + EPS && out.d <= s.maxDepth + EPS;
 }
 
 /** Flat RSC (FEFCO 0201) blank for the given inside dims; see the model notes. */
@@ -701,6 +766,19 @@ export function bestCartonForGroup(idxs: number[], oriented: OrientedPrism[], ct
   const Ds = Array.from(candD).sort((a, b) => a - b);
   if (Ls.length === 0 || Ds.length === 0) return null;
 
+  // Deepest stack worth trying. Under blank limits W shares one sum with L
+  // and another with D, so the smallest L and D every member needs leave
+  // less room for it; without this, candidates past what any carton of the
+  // group could hold would use up the candidate budget.
+  let stackCap = pad.maxStackW;
+  if (pad.blank) {
+    const minCols = Math.min(...colsVals);
+    const minTiers = Math.min(...tiersVals);
+    const lMin = Math.max(...ms.map(({ op }) => minCols * op.dl + pad.padL));
+    const dMin = Math.max(...ms.map(({ op }) => minTiers * op.dd + pad.padD));
+    stackCap = Math.min(stackCap, pad.blank.lw - lMin, 2 * (pad.blank.df - dMin));
+  }
+
   // Stack-width candidates: tight for some member. Prescribed-count members'
   // required widths are always included; the rest are thinned to a cap,
   // keeping the highest-usage members' candidates when over budget.
@@ -711,7 +789,7 @@ export function bestCartonForGroup(idxs: number[], oriented: OrientedPrism[], ct
       const m = c.cols * c.tiers;
       if (op.fixed % m !== 0) continue;
       const v = (op.fixed / m) * op.dw + pad.padW;
-      if (v <= pad.maxStackW + EPS) wCands.add(ceil2(v));
+      if (v <= stackCap + EPS) wCands.add(ceil2(v));
     }
   }
   const byWeight = [...ms].sort((a, b) => b.op.weight - a.op.weight);
@@ -719,7 +797,7 @@ export function bestCartonForGroup(idxs: number[], oriented: OrientedPrism[], ct
     if (op.fixed != null) continue;
     for (let n = 1; ; n++) {
       const v = n * op.dw + pad.padW;
-      if (v > pad.maxStackW + EPS) break;
+      if (v > stackCap + EPS) break;
       wCands.add(ceil2(v));
       if (wCands.size >= ctx.candWCap) break outer;
     }
@@ -755,7 +833,7 @@ export function bestCartonForGroup(idxs: number[], oriented: OrientedPrism[], ct
             }
           }
         }
-        if (!bestC || (op.fixed != null && (op.fixed / bestM) * op.dw + pad.padW > pad.maxStackW + EPS)) {
+        if (!bestC || (op.fixed != null && (op.fixed / bestM) * op.dw + pad.padW > stackCap + EPS)) {
           ok = false;
           break;
         }
@@ -829,8 +907,8 @@ export function bestCartonForGroup(idxs: number[], oriented: OrientedPrism[], ct
         const innerL = Math.max(vec.l, W);
         if (innerL > pad.maxInnerL + EPS) break; // Ws ascends, so no wider W fits either
         const inner: Dims = { l: innerL, w: W, d: vec.d };
+        if (!withinSizeLimit(inner, settings)) continue;
         const out = innerToOuter(inner, settings.wall);
-        if (out.l > settings.maxMajor + EPS || out.w > settings.maxMinor + EPS || out.d > settings.maxDepth + EPS) continue;
         const cpp = cartonsPerPallet(out, settings, ctx.tileCache);
         if (cpp <= 0) continue;
 
@@ -1113,13 +1191,56 @@ async function polish(
 
 // ── Public solve API ──────────────────────────────────────────────────────────
 
+type MinStack = (c: ColumnConfig) => number | null;
+type InnerFor = (c: ColumnConfig, n: number) => Dims;
+
 function feasibilityIssue(op: OrientedPrism, ctx: EvalContext): string | null {
   const { pad, settings, configs } = ctx;
-  const { mapping } = settings;
 
   if (op.fixed != null && !configs.some((c) => op.fixed! % (c.cols * c.tiers) === 0)) {
     return `its set count of ${op.fixed} per carton cannot be split evenly across any enabled packing orientation`;
   }
+
+  // The smallest viable stack count per configuration: the prescribed count,
+  // or enough to reach the minimum units per carton. Null when a prescribed
+  // count cannot split evenly across the configuration.
+  const minStack: MinStack = (c) => {
+    const m = c.cols * c.tiers;
+    if (op.fixed != null) {
+      if (op.fixed % m !== 0) return null;
+      return op.fixed / m;
+    }
+    return Math.max(1, Math.ceil((settings.minUnitsPerCarton - EPS) / m));
+  };
+  // Smallest closable carton for a configuration with n prisms per stack:
+  // the major-flap side is widened to the stack width when the stack is the
+  // longer of the two, so a narrow prism just leaves dead space beside the
+  // column rather than failing.
+  const innerFor: InnerFor = (c, n) => {
+    const w = n * op.dw + pad.padW;
+    return { l: Math.max(c.cols * op.dl + pad.padL, w), w, d: c.tiers * op.dd + pad.padD };
+  };
+
+  const viable = pad.blank ? blankViable(op, ctx, minStack, innerFor) : sidesViable(op, ctx, minStack);
+  if (typeof viable === 'string') return viable;
+
+  const fitsPallet = viable.some(
+    (c) => cartonsPerPallet(innerToOuter(innerFor(c, minStack(c)!), settings.wall), settings, ctx.tileCache) > 0,
+  );
+  if (!fitsPallet) {
+    return 'its smallest viable carton does not fit the pallet footprint or max load height';
+  }
+  return null;
+}
+
+/**
+ * Side-length limits: the enabled configurations whose smallest carton fits
+ * every cap, or why none does. Each cap is a separate setting, so the reason
+ * names the one that blocks.
+ */
+function sidesViable(op: OrientedPrism, ctx: EvalContext, minStack: MinStack): ColumnConfig[] | string {
+  const { pad, settings, configs } = ctx;
+  const { mapping } = settings;
 
   // The row across L and the tiers down D depend only on the prism and the
   // configuration, so check each against its own axis cap and name whichever
@@ -1138,17 +1259,6 @@ function feasibilityIssue(op: OrientedPrism, ctx: EvalContext): string | null {
     return 'no enabled packing orientation fits it within both the max major-flap side (L) and the max depth (D)';
   }
 
-  // The smallest viable stack count per configuration: the prescribed count,
-  // or enough to reach the minimum units per carton. Null when a prescribed
-  // count cannot split evenly across the configuration.
-  const minStack = (c: ColumnConfig): number | null => {
-    const m = c.cols * c.tiers;
-    if (op.fixed != null) {
-      if (op.fixed % m !== 0) return null;
-      return op.fixed / m;
-    }
-    return Math.max(1, Math.ceil((settings.minUnitsPerCarton - EPS) / m));
-  };
   /** Inner W that smallest stack needs (null when the count cannot split). */
   const minStackW = (c: ColumnConfig): number | null => {
     const n = minStack(c);
@@ -1182,21 +1292,44 @@ function feasibilityIssue(op: OrientedPrism, ctx: EvalContext): string | null {
       ? `its set count of ${op.fixed} per carton needs a stack longer than the max major-flap side (L), and the major-flap side must be at least as long as the stack for the carton to close — lower the count, enable a 2-across orientation, or raise the L max`
       : `reaching the minimum ${settings.minUnitsPerCarton} prisms per carton needs a stack longer than the max major-flap side (L), and the major-flap side must be at least as long as the stack for the carton to close — raise the L max, enable a 2-across orientation, or lower the minimum`;
   }
+  return viable;
+}
 
-  // Smallest closable carton for a configuration: the major-flap side is
-  // widened to the stack width when the stack is the longer of the two, so a
-  // narrow prism just leaves dead space beside the column rather than failing.
-  const minInner = (c: ColumnConfig): Dims => {
-    const w = minStackW(c)!;
-    return { l: Math.max(c.cols * op.dl + pad.padL, w), w, d: c.tiers * op.dd + pad.padD };
+/**
+ * Blank limits: the enabled configurations whose smallest carton is within
+ * both of the machine's blank sums, or why none is. W is in both sums, so a
+ * deeper stack can push either one over.
+ */
+function blankViable(op: OrientedPrism, ctx: EvalContext, minStack: MinStack, innerFor: InnerFor): ColumnConfig[] | string {
+  const { settings, configs } = ctx;
+  const check = (inner: Dims) => {
+    const m = blankMeasures(blankFor(inner, settings.wall, settings.glueFlap));
+    return { lw: m.majorMinor <= settings.maxMajorMinor + EPS, df: m.depthFlap <= settings.maxDepthFlap + EPS };
   };
-  const fitsPallet = viable.some(
-    (c) => cartonsPerPallet(innerToOuter(minInner(c), settings.wall), settings, ctx.tileCache) > 0,
-  );
-  if (!fitsPallet) {
-    return 'its smallest viable carton does not fit the pallet footprint or max load height';
+  /** Which limit the checked cartons are over, for a reason. */
+  const over = (checks: { lw: boolean; df: boolean }[]): string => {
+    const anyLW = checks.some((k) => k.lw);
+    const anyDF = checks.some((k) => k.df);
+    if (!anyLW && !anyDF) return 'both blank limits (major + minor panel, and depth + one flap)';
+    if (!anyLW) return 'the blank limit for major + minor panel (L + W)';
+    if (!anyDF) return 'the blank limit for depth + one flap';
+    return 'one blank limit or the other (major + minor panel, or depth + one flap)';
+  };
+
+  // One prism deep is the smallest carton a configuration can make: when
+  // none of those is within the limits, no count is.
+  const oneDeep = configs.map((c) => check(innerFor(c, 1)));
+  if (!oneDeep.some((k) => k.lw && k.df)) {
+    return `it is over ${over(oneDeep)} with every enabled packing orientation, even one prism deep`;
   }
-  return null;
+
+  const stackable = configs.filter((c) => minStack(c) != null);
+  const checks = stackable.map((c) => check(innerFor(c, minStack(c)!)));
+  const viable = stackable.filter((_, i) => checks[i].lw && checks[i].df);
+  if (viable.length > 0) return viable;
+  return op.fixed != null
+    ? `its set count of ${op.fixed} per carton puts it over ${over(checks)} with every enabled packing orientation that splits it evenly — lower the count or raise the limit`
+    : `reaching the minimum ${settings.minUnitsPerCarton} prisms per carton puts it over ${over(checks)} with every enabled packing orientation — lower the minimum, enable another orientation, or raise the limit`;
 }
 
 export async function solve(
