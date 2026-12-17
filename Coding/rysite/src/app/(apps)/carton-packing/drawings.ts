@@ -129,6 +129,44 @@ function boardGrade(input: DrawingInput): string {
   return `${f}, ${input.board.ect} ECT`;
 }
 
+/**
+ * The cuts erector makers' corrugated specs give for the minor flaps, so they
+ * clear the major flaps as the erector folds them. `size` is how far each side
+ * comes in at the flap's tip.
+ * - taper: straight from the slot at the score line to the tip (Combi asks
+ *   for 1/4-1/2 in; Douglas Machine for slightly tapered minor flaps).
+ * - bevel: over the outer third of the flap's depth (Worldepack, about 4x the
+ *   board caliper).
+ * - clip: a 45° cut off each free corner.
+ */
+export type MinorCutStyle = 'taper' | 'bevel' | 'clip';
+export interface MinorCut {
+  style: MinorCutStyle;
+  size: number;
+}
+
+/** The schedule's note for the minor flap cut. */
+function minorCutNote(cut: MinorCut, d: (v: number) => string, units: Units): string {
+  const why = 'to clear the major flaps on an automatic case erector.';
+  const size = `${d(cut.size)} ${units}`;
+  if (cut.style === 'taper') return `Minor flaps tapered ${size} per side, straight from the slot at the score line to the flap tip, ${why}`;
+  if (cut.style === 'bevel') return `Minor flap tips bevelled ${size} per side, the cut running over the outer third of the flap depth, ${why}`;
+  return `Minor flap corners clipped ${size} × 45°, ${why}`;
+}
+
+/**
+ * One side of a cut minor flap: in by `w` at the tip, the cut starting `h`
+ * back from the tip (h = the flap depth for a full taper). The tip always
+ * keeps a third of the flap's `width`, and a clip at most half its depth.
+ */
+function minorCutShape(cut: MinorCut, flap: number, width: number): { w: number; h: number } {
+  const w = Math.min(cut.size, width / 3);
+  if (cut.style === 'taper') return { w, h: flap };
+  if (cut.style === 'bevel') return { w, h: flap / 3 };
+  const c = Math.min(w, flap / 2);
+  return { w: c, h: c };
+}
+
 export interface DrawingInput {
   solution: SolutionK;
   units: Units;
@@ -136,6 +174,13 @@ export interface DrawingInput {
   glueFlap: number;
   /** Board grade printed on the sheets: ECT rating and flute profile. */
   board: { ect: string; flute: string };
+  /**
+   * How the minor flaps' tips are narrowed for an automatic case erector,
+   * with the size in the working unit; null leaves the flaps square. Drawing
+   * only: the blank is still the full rectangle, so area and board are
+   * unchanged.
+   */
+  minorCut: MinorCut | null;
   /** Prism SKUs submitted (some may have been skipped as unpackable). */
   totalPrisms: number;
   objective: string;
@@ -377,6 +422,7 @@ function scheduleSheets(input: DrawingInput, pages: ScheduleRow[][], total: numb
         `Style: regular slotted container (RSC, FEFCO 0201). Board: ${boardGrade(input)}; caliper t = ${d(input.wall)} ${units}.`,
         `Inside dimensions govern. Outside = inside + 2t on L and W, + 4t on D.`,
         `Blank = glue flap ${d(input.glueFlap)} + 2(L + t) + 2(W + t) long × (W + t) + D + 2t wide; every flap (W + t)/2 deep. Board per year = blank area × cartons per year.`,
+        ...(input.minorCut ? [minorCutNote(input.minorCut, d, units)] : []),
         `One prism SKU per carton. Cartons per year round each SKU's annual usage up to whole cartons.`,
         `Scan a sheet's QR code to open this scenario, with 3D carton and pallet views, in the Carton Packing Optimizer.`,
       ];
@@ -500,9 +546,17 @@ const SCALES = [1, 2, 2.5, 4, 5, 8, 10, 15, 20, 25, 30, 40, 50, 75, 100, 150, 20
 /**
  * The flat RSC blank as a die-line at a standard scale: cuts solid, scores
  * dashed, slots between the flaps, a tapered glue flap, flute direction, and
- * dimension chains. Returns the scale denominator (1:n).
+ * dimension chains. With `minorCut`, every minor flap is narrowed at its tip
+ * (see MinorCutStyle). Returns the scale denominator (1:n) and the cut drawn,
+ * which can be smaller than asked on a small flap (null for none).
  */
-function drawBlank(ink: Ink, blank: BlankSpec, units: Units, box: { x: number; y: number; w: number; h: number }): number {
+function drawBlank(
+  ink: Ink,
+  blank: BlankSpec,
+  units: Units,
+  box: { x: number; y: number; w: number; h: number },
+  minorCut: MinorCut | null,
+): { n: number; cut: { w: number; h: number } | null } {
   const toMm = units === 'in' ? 25.4 : 1;
   const pad = { l: 15, r: 11, t: 12, b: 12 };
   const availW = box.w - pad.l - pad.r;
@@ -521,12 +575,25 @@ function drawBlank(ink: Ink, blank: BlankSpec, units: Units, box: { x: number; y
   const slot = Math.min(units === 'in' ? 0.25 : 6, Math.min(Lp, Wp) * 0.05);
   const cut = (p: Pt[]) => ink.poly(p.map(([x, y]) => [X(x), Y(y)] as Pt), false, { stroke: INK, lw: 0.3 });
   const score = (x1: number, y1: number, x2: number, y2: number) => ink.line(X(x1), Y(y1), X(x2), Y(y2), 0.2, INK, [1.4, 0.9]);
+  const minor = minorCut && minorCut.size > 0 ? minorCutShape(minorCut, f, Wp - slot) : null;
+  // A flap's cut from score to score, as if it stood above the blank (tip at
+  // y = 0): each side runs up from the score, starts in `h` from the tip and
+  // meets the tip `w` in. A square flap is w = 0, h = f, so 4 points.
+  const flapCut = (xl: number, xr: number, { w, h }: { w: number; h: number }): Pt[] => [
+    [xl, f],
+    ...(h < f ? [[xl, h] as Pt] : []),
+    [xl + w, 0],
+    [xr - w, 0],
+    ...(h < f ? [[xr, h] as Pt] : []),
+    [xr, f],
+  ];
 
   panels.forEach((p, i) => {
     const xl = p.a + (i > 0 ? slot / 2 : 0);
     const xr = p.b - (i < 3 ? slot / 2 : 0);
-    cut([[xl, f], [xl, 0], [xr, 0], [xr, f]]);
-    cut([[xl, Wb - f], [xl, Wb], [xr, Wb], [xr, Wb - f]]);
+    const top = flapCut(xl, xr, !p.major && minor ? minor : { w: 0, h: f });
+    cut(top);
+    cut(top.map(([x, y]) => [x, Wb - y] as Pt));
     if (i < 3) {
       const nxt = panels[i + 1].a + slot / 2;
       cut([[xr, f], [nxt, f]]);
@@ -571,7 +638,7 @@ function drawBlank(ink: Ink, blank: BlankSpec, units: Units, box: { x: number; y
   const left = X(0) - 5.5;
   [[0, f], [f, Wb - f], [Wb - f, Wb]].forEach(([a, b]) => dimV(ink, Y(a), Y(b), left, X(0), d(b - a)));
   dimV(ink, Y(0), Y(Wb), X(Lb) + 7, X(Lb), `${d(Wb)}  BLANK WIDTH`);
-  return n;
+  return { n, cut: minor };
 }
 
 function cartonSheet(input: DrawingInput, carton: CartonSpec, sheetNo: number, total: number): Sheet {
@@ -591,8 +658,15 @@ function cartonSheet(input: DrawingInput, carton: CartonSpec, sheetNo: number, t
   ink.text(54, 112, fitText(`${top.prism.name}: ${packing(top)} = ${top.unitsPerCarton}/carton${more}`, 2.2, 92), 2.2, { anchor: 'middle' });
 
   // Blank.
-  const n = drawBlank(ink, carton.blank, units, { x: 104, y: 28, w: 152, h: 86 });
-  ink.text(104, 26.5, `FLAT BLANK · SCALE 1:${n} · DIMENSIONS SCORE TO SCORE`, 1.9, { bold: true, c: DIM });
+  const { n, cut } = drawBlank(ink, carton.blank, units, { x: 104, y: 28, w: 152, h: 86 }, input.minorCut);
+  const cutNote = !cut || !input.minorCut
+    ? ''
+    : input.minorCut.style === 'taper'
+      ? ` · MINOR FLAPS TAPERED ${d(cut.w)} PER SIDE`
+      : input.minorCut.style === 'bevel'
+        ? ` · MINOR FLAP TIPS BEVELLED ${d(cut.w)} WIDE × ${d(cut.h)} LONG`
+        : ` · MINOR FLAP CORNERS CLIPPED ${d(cut.w)} × 45°`;
+  ink.text(104, 26.5, fitText(`FLAT BLANK · SCALE 1:${n} · DIMENSIONS SCORE TO SCORE${cutNote}`, 1.9, 116, true), 1.9, { bold: true, c: DIM });
   const lx = 222;
   ink.line(lx, 25.9, lx + 5, 25.9, 0.3, INK);
   ink.text(lx + 6, 26.5, 'CUT', 1.8, { c: DIM });

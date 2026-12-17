@@ -99,6 +99,7 @@ export interface DrawingSheetsProps {
   wall: number;
   glueFlap: number;
   board: DrawingInput['board'];
+  minorCut: DrawingInput['minorCut'];
   totalPrisms: number;
   objective: string;
   params: [string, string][];
@@ -168,13 +169,14 @@ export default function DrawingSheets(props: DrawingSheetsProps) {
       wall: props.wall,
       glueFlap: props.glueFlap,
       board: props.board,
+      minorCut: props.minorCut,
       totalPrisms: props.totalPrisms,
       objective: props.objective,
       params: props.params,
       title: { ...title, date },
       qr: links.qr,
     });
-  }, [links, solution, props.units, props.wall, props.glueFlap, props.board, props.totalPrisms, props.objective, props.params, title, date]);
+  }, [links, solution, props.units, props.wall, props.glueFlap, props.board, props.minorCut, props.totalPrisms, props.objective, props.params, title, date]);
 
   const download = () => {
     if (!sheets) return;
