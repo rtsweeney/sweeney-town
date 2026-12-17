@@ -69,9 +69,9 @@ interface FormState {
   maxMajor: string;
   maxMinor: string;
   maxDepth: string;
-  /** Blank limits, score to score: major + minor panel, and depth + both flaps. */
+  /** Blank limits, score to score: major + minor panel, and depth + one flap. */
   maxMajorMinor: string;
-  maxDepthFlaps: string;
+  maxDepthFlap: string;
   goalSkus: string;
   minUnits: string;
   configs: Record<string, boolean>;
@@ -129,7 +129,7 @@ const DEFAULT_FORM: FormState = {
   maxMinor: '610',
   maxDepth: '650',
   maxMajorMinor: '1250',
-  maxDepthFlaps: '1250',
+  maxDepthFlap: '950',
   goalSkus: '4',
   minUnits: '4',
   configs: Object.fromEntries(COLUMN_CONFIGS.map((c) => [c.id, c.defaultOn])),
@@ -280,7 +280,7 @@ const LENGTH_FIELDS = [
   'maxMinor',
   'maxDepth',
   'maxMajorMinor',
-  'maxDepthFlaps',
+  'maxDepthFlap',
   'allowMajor',
   'allowMinor',
   'allowDepth',
@@ -430,7 +430,7 @@ function buildSpecText(
     if (blankLimits) {
       const bm = blankMeasures(bd);
       lines.push(
-        `  Blank major + minor panel: ${specDim(bm.majorMinor, specUnits, specUnits)} ${specUnits}; depth + flaps: ${specDim(bm.depthFlaps, specUnits, specUnits)} ${specUnits} (score to score)`,
+        `  Blank major + minor panel: ${specDim(bm.majorMinor, specUnits, specUnits)} ${specUnits}; depth + one flap: ${specDim(bm.depthFlap, specUnits, specUnits)} ${specUnits} (score to score)`,
       );
     }
     lines.push(`  Est. cartons per year: ${fmt(c.cartonsPerYear)}`);
@@ -722,7 +722,7 @@ export default function CartonPackingPage() {
       maxMinor: limit('Max outside W (minor flaps)', form.maxMinor, sides),
       maxDepth: limit('Max outside D (depth)', form.maxDepth, sides),
       maxMajorMinor: limit('Max major + minor panel', form.maxMajorMinor, !sides),
-      maxDepthFlaps: limit('Max depth + flaps', form.maxDepthFlaps, !sides),
+      maxDepthFlap: limit('Max depth + one flap', form.maxDepthFlap, !sides),
       minUnitsPerCarton: Math.round(num('Minimum prisms per carton', form.minUnits, 1)),
       allowedConfigs: allowed,
       allowMajor: num('Major-flap allowance', form.allowMajor),
@@ -870,7 +870,7 @@ export default function CartonPackingPage() {
       ...(st.sizeLimit === 'blank'
         ? ([
             ['MAX MAJOR + MINOR', `${d(st.maxMajorMinor)} ${du} panel, on the blank`],
-            ['MAX DEPTH + FLAPS', `${d(st.maxDepthFlaps)} ${du}, on the blank`],
+            ['MAX DEPTH + ONE FLAP', `${d(st.maxDepthFlap)} ${du}, on the blank`],
           ] as [string, string][])
         : ([['MAX OUTSIDE L / W / D', `${d(st.maxMajor)} / ${d(st.maxMinor)} / ${d(st.maxDepth)} ${du}`]] as [string, string][])),
       ['ALLOWANCE L / W / D', `${d(st.allowMajor)} / ${d(st.allowMinor)} / ${d(st.allowDepth)} ${du}`],
@@ -1013,7 +1013,7 @@ export default function CartonPackingPage() {
               <span className="cpk-hint">
                 {form.sizeLimit === 'sides'
                   ? 'The longest each carton side may be, measured outside. Each max stays with its carton side when the prism dimensions swap.'
-                  : 'For a carton-forming machine that limits the flat blank instead of each side: one major plus one minor panel, and the depth plus the flaps. Each side is then free as long as both sums fit.'}
+                  : 'For a carton-forming machine that limits the flat blank instead of each side: one major plus one minor panel, and the depth plus one flap. Each side is then free as long as both sums fit.'}
               </span>
             </div>
             {(
@@ -1053,16 +1053,17 @@ export default function CartonPackingPage() {
             )}
             {form.sizeLimit === 'blank' && (
               <>
-                <BlankLimitDiagram maxMajorMinor={form.maxMajorMinor} maxDepthFlaps={form.maxDepthFlaps} units={u} />
+                <BlankLimitDiagram maxMajorMinor={form.maxMajorMinor} maxDepthFlap={form.maxDepthFlap} units={u} />
                 <div className="cpk-two" style={{ marginTop: '0.7rem' }}>
                   <NumField label={`Max major + minor panel (${u})`} value={form.maxMajorMinor} onChange={(v) => set('maxMajorMinor', v)} />
-                  <NumField label={`Max depth + flaps (${u})`} value={form.maxDepthFlaps} onChange={(v) => set('maxDepthFlaps', v)} />
+                  <NumField label={`Max depth + one flap (${u})`} value={form.maxDepthFlap} onChange={(v) => set('maxDepthFlap', v)} />
                 </div>
                 <p className="cpk-hint" style={{ marginTop: '-0.1rem' }}>
                   Measured on the flat blank, score to score, with the wall t: major + minor panel = (L + t) + (W + t), the
-                  length of the case folded flat; depth + flaps = (W + t) + (D + 2t), the blank&apos;s width. L, W and D are
-                  inside dimensions. The minor-flap side still can&apos;t be longer than the major-flap side, so W gets at
-                  most half of the first sum.
+                  length of the case folded flat; depth + one flap = (D + 2t) + (W + t)/2. Every flap on this carton style
+                  is the same depth, (W + t)/2, so it doesn&apos;t matter which one. L, W and D are inside dimensions. The
+                  minor-flap side still can&apos;t be longer than the major-flap side, so W gets at most half of the first
+                  sum.
                 </p>
               </>
             )}
@@ -1605,7 +1606,7 @@ export default function CartonPackingPage() {
                   const boardHead = `Board (${areaUnit(su)}/yr)`;
                   // Under the machine's blank limits, show the two measures it checks.
                   const blankLimited = runCtx.settings.sizeLimit === 'blank';
-                  const limitHead = `Panels L + W / D + flaps (${su})`;
+                  const limitHead = `Panels L + W / D + flap (${su})`;
                   return (
                     <div className="cpk-tablewrap">
                       <table className="cpk-table cpk-spectable cpk-stack">
@@ -1615,7 +1616,7 @@ export default function CartonPackingPage() {
                             <th>Inside L × W × D ({su})</th>
                             <th>Outside L × W × D ({su})</th>
                             <th>Blank L × W ({su})</th>
-                            {blankLimited && <th title="Major + minor panel, and depth + flaps, score to score: the blank limits">{limitHead}</th>}
+                            {blankLimited && <th title="Major + minor panel, and depth + one flap, score to score: the blank limits">{limitHead}</th>}
                             <th className="cpk-num">SKUs</th>
                             <th className="cpk-num">Per pallet</th>
                             <th className="cpk-num">Cartons/yr</th>
@@ -1633,7 +1634,7 @@ export default function CartonPackingPage() {
                                 <td data-label={`Inside (${su})`}>{sd3(c.inner)}</td>
                                 <td data-label={`Outside (${su})`}>{sd3(c.outer)}</td>
                                 <td data-label={`Blank (${su})`}>{`${specDim(bd.length, su, su)} × ${specDim(bd.width, su, su)}`}</td>
-                                {blankLimited && <td data-label={limitHead}>{`${specDim(bm.majorMinor, su, su)} / ${specDim(bm.depthFlaps, su, su)}`}</td>}
+                                {blankLimited && <td data-label={limitHead}>{`${specDim(bm.majorMinor, su, su)} / ${specDim(bm.depthFlap, su, su)}`}</td>}
                                 <td className="cpk-num" data-label="SKUs">{c.members.length}</td>
                                 <td className="cpk-num" data-label="Per pallet">{fmt(c.cartonsPerPallet)}</td>
                                 <td className="cpk-num" data-label="Cartons/yr">{fmt(c.cartonsPerYear)}</td>
@@ -1678,7 +1679,7 @@ export default function CartonPackingPage() {
                 <ul className="cpk-notes">
                   <li>Inner dims: L = columns × prism-L + major allowance; W = stack count × prism-W + minor allowance; D = tiers × prism-D + depth allowance. Each allowance is the total extra space in that dimension, and the stack count is maximized to the carton width for every SKU sharing the carton.</li>
                   <li>Outer dims add 2 × wall on L and W and 4 × wall on depth (two flap plies top and bottom). With max side lengths, each carton side has its own max length — major flap (L), minor flap (W), and depth (D) — measured on the outer dims, so the inner limits are the L and W maxes less 2 × wall and the D max less 4 × wall.</li>
-                  <li>With blank limits, the size is held by a carton-forming machine&apos;s two limits on the flat blank instead, both score to score: one major plus one minor panel, (L + t) + (W + t), and the depth plus both flaps, (W + t) + (D + 2t), where L × W × D are the inside dims and t the wall. No side has a max of its own; W appears in both sums, so a deeper stack draws on both. Each limit is checked against the exact blank, and the spec table lists both measures for every carton.</li>
+                  <li>With blank limits, the size is held by a carton-forming machine&apos;s two limits on the flat blank instead, both score to score: one major plus one minor panel, (L + t) + (W + t), and the depth plus one flap, (D + 2t) + (W + t) / 2 (every flap is the same depth), where L × W × D are the inside dims and t the wall. No side has a max of its own; W appears in both sums, so a deeper stack draws on both. Each limit is checked against the exact blank, and the spec table lists both measures for every carton.</li>
                   <li>The minor-flap dimension (W) is never allowed to exceed the major-flap dimension (L): on an RSC the two minor flaps each span half the width and fold across L, so a carton with a longer minor-flap side could not be closed. The major-flap side does not have to hug the contents — when the stack is deeper than the packed row is wide, L is widened to match W, leaving dead space beside the prisms while keeping them aligned. Because L has to reach W, the stack is also held under the L max: a W max set above the L max has no effect past it.</li>
                   <li>The three highest annual-volume prism SKUs are shown in bold throughout the results.</li>
                   <li>Each carton is packed with one SKU at a time; each prism SKU is assigned to exactly one carton SKU.</li>
