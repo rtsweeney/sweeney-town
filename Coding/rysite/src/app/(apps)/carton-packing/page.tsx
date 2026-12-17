@@ -9,6 +9,7 @@ import Breadcrumb from '@/components/Breadcrumb';
 import dynamic from 'next/dynamic';
 import Footer from '@/components/Footer';
 import {
+  blankMeasures,
   COLUMN_CONFIGS,
   DEFAULT_MAPPING,
   solve,
@@ -21,10 +22,11 @@ import {
   type PrismSku,
   type ProgressUpdate,
   type Settings,
+  type SizeLimit,
   type SolveResult,
   type SolutionK,
 } from './engine';
-import { AllowanceDiagram, ConfigGlyph, EffMeter, fmt, IsoCartonView, KChart, PalletSideView, PalletTopView } from './viz';
+import { AllowanceDiagram, BlankLimitDiagram, ConfigGlyph, EffMeter, fmt, IsoCartonView, KChart, PalletSideView, PalletTopView } from './viz';
 import { STACK_SAFETY, stackCheck, weightText } from './strength';
 import { areaUnit, areaValue, blankDims, fmtArea, fmtFixed, fmtLen, specArea, specAreaValue, specDim, specDims3, type Paper, type Units } from './format';
 import { decodePayload, encodePayload, shareUrl, solutionFingerprint, tokenFromHash, type SharePayload } from './share';
@@ -61,10 +63,15 @@ interface FormState {
   mapMajor: PrismAxis;
   mapDepth: PrismAxis;
   mapMinor: PrismAxis;
+  /** Which size limit applies: each side on its own, or the machine's blank limits. */
+  sizeLimit: SizeLimit;
   /** Max outer length of each carton side: major flap (L), minor flap (W), depth (D). */
   maxMajor: string;
   maxMinor: string;
   maxDepth: string;
+  /** Blank limits, score to score: major + minor panel, and depth + both flaps. */
+  maxMajorMinor: string;
+  maxDepthFlaps: string;
   goalSkus: string;
   minUnits: string;
   configs: Record<string, boolean>;
@@ -117,9 +124,12 @@ const DEFAULT_FORM: FormState = {
   mapMajor: DEFAULT_MAPPING.major,
   mapDepth: DEFAULT_MAPPING.depth,
   mapMinor: DEFAULT_MAPPING.minor,
+  sizeLimit: 'sides',
   maxMajor: '650',
   maxMinor: '610',
   maxDepth: '650',
+  maxMajorMinor: '1250',
+  maxDepthFlaps: '1250',
   goalSkus: '4',
   minUnits: '4',
   configs: Object.fromEntries(COLUMN_CONFIGS.map((c) => [c.id, c.defaultOn])),
@@ -269,6 +279,8 @@ const LENGTH_FIELDS = [
   'maxMajor',
   'maxMinor',
   'maxDepth',
+  'maxMajorMinor',
+  'maxDepthFlaps',
   'allowMajor',
   'allowMinor',
   'allowDepth',
@@ -387,7 +399,16 @@ function loadExtents(c: CartonSpec): { x: number; y: number } {
   return { x, y };
 }
 
-function buildSpecText(sol: SolutionK, units: Units, specUnits: Units, palletLen: number, palletWid: number, palletH: number): string {
+function buildSpecText(
+  sol: SolutionK,
+  units: Units,
+  specUnits: Units,
+  palletLen: number,
+  palletWid: number,
+  palletH: number,
+  /** The run was held to the machine's blank limits, so list each carton's two measures. */
+  blankLimits: boolean,
+): string {
   const lines: string[] = [];
   lines.push(`Carton specifications — ${sol.k} carton SKU${sol.k === 1 ? '' : 's'}`);
   lines.push(
@@ -406,6 +427,12 @@ function buildSpecText(sol: SolutionK, units: Units, specUnits: Units, palletLen
     lines.push(
       `  Blank (RSC): ${specDim(bd.length, specUnits, specUnits)} × ${specDim(bd.width, specUnits, specUnits)} ${specUnits} (${specArea(c.blank.area, units, specUnits, 2)} per carton)`,
     );
+    if (blankLimits) {
+      const bm = blankMeasures(bd);
+      lines.push(
+        `  Blank major + minor panel: ${specDim(bm.majorMinor, specUnits, specUnits)} ${specUnits}; depth + flaps: ${specDim(bm.depthFlaps, specUnits, specUnits)} ${specUnits} (score to score)`,
+      );
+    }
     lines.push(`  Est. cartons per year: ${fmt(c.cartonsPerYear)}`);
     lines.push(`  Board per year: ${specArea(c.boardPerYear, units, specUnits)}`);
     lines.push(`  Cartons per pallet: ${fmt(c.cartonsPerPallet)}`);
@@ -682,13 +709,20 @@ export default function CartonPackingPage() {
     const mapping: AxisMapping = { major: form.mapMajor, depth: form.mapDepth, minor: form.mapMinor };
     if (new Set([mapping.major, mapping.depth, mapping.minor]).size !== 3) problems.push('Axis mapping must use each prism dimension exactly once.');
 
+    // Only the size limit in force is checked: the other one's fields are
+    // hidden, so a blank or stale value there must not block a run.
+    const sides = form.sizeLimit === 'sides';
+    const limit = (label: string, v: string, inForce: boolean) => (inForce ? num(label, v, 1) : parseFloat(v));
     const settings: Settings = {
       mapping,
       goalSkus: goal,
       kSpread: 5,
-      maxMajor: num('Max outside L (major flaps)', form.maxMajor, 1),
-      maxMinor: num('Max outside W (minor flaps)', form.maxMinor, 1),
-      maxDepth: num('Max outside D (depth)', form.maxDepth, 1),
+      sizeLimit: form.sizeLimit,
+      maxMajor: limit('Max outside L (major flaps)', form.maxMajor, sides),
+      maxMinor: limit('Max outside W (minor flaps)', form.maxMinor, sides),
+      maxDepth: limit('Max outside D (depth)', form.maxDepth, sides),
+      maxMajorMinor: limit('Max major + minor panel', form.maxMajorMinor, !sides),
+      maxDepthFlaps: limit('Max depth + flaps', form.maxDepthFlaps, !sides),
       minUnitsPerCarton: Math.round(num('Minimum prisms per carton', form.minUnits, 1)),
       allowedConfigs: allowed,
       allowMajor: num('Major-flap allowance', form.allowMajor),
@@ -833,7 +867,12 @@ export default function CartonPackingPage() {
       ['PALLET', `${preset ? `${preset.label.split(' ')[0]} · ` : ''}${d(st.palletLen)} × ${d(st.palletWid)} ${du}`],
       ['MAX STACK', `${d(st.maxLoadHeight)} ${du}`],
       ['OVERHANG L / W', `${d(st.overhangLen)} / ${d(st.overhangWid)} ${du}`],
-      ['MAX OUTSIDE L / W / D', `${d(st.maxMajor)} / ${d(st.maxMinor)} / ${d(st.maxDepth)} ${du}`],
+      ...(st.sizeLimit === 'blank'
+        ? ([
+            ['MAX MAJOR + MINOR', `${d(st.maxMajorMinor)} ${du} panel, on the blank`],
+            ['MAX DEPTH + FLAPS', `${d(st.maxDepthFlaps)} ${du}, on the blank`],
+          ] as [string, string][])
+        : ([['MAX OUTSIDE L / W / D', `${d(st.maxMajor)} / ${d(st.maxMinor)} / ${d(st.maxDepth)} ${du}`]] as [string, string][])),
       ['ALLOWANCE L / W / D', `${d(st.allowMajor)} / ${d(st.allowMinor)} / ${d(st.allowDepth)} ${du}`],
       ['MIN PER CARTON', String(st.minUnitsPerCarton)],
       ['FLUTES', st.flutesVertical ? 'vertical (upright only)' : 'may lie on side'],
@@ -943,22 +982,48 @@ export default function CartonPackingPage() {
         </section>
 
         <div className="cpk-grid">
-          {/* ── Axis mapping + max side lengths + orientations ── */}
+          {/* ── Axis mapping + size limits + orientations ── */}
           <section className="cpk-card">
-            <div className="cpk-cardhead"><h2>2 · Axis mapping &amp; max side lengths</h2></div>
+            <div className="cpk-cardhead"><h2>2 · Axis mapping &amp; size limits</h2></div>
             <p className="cpk-hint">
-              Which prism dimension runs along each carton side, and the longest each side may be, measured outside.
-              Prisms stack along the minor flaps (W). Changing one assignment swaps it with the side that held it; each
-              max stays with its carton side.
+              Which prism dimension runs along each carton side. Prisms stack along the minor flaps (W). Changing one
+              assignment swaps it with the side that held it.
             </p>
+            <div className="cpk-field">
+              <span className="cpk-label" id="cpk-sizelimit-label">Limit carton size by</span>
+              <span className="cpk-unittoggle cpk-modetoggle" role="radiogroup" aria-labelledby="cpk-sizelimit-label">
+                {(
+                  [
+                    ['sides', 'Max side lengths'],
+                    ['blank', 'Blank limits'],
+                  ] as const
+                ).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    role="radio"
+                    aria-checked={form.sizeLimit === mode}
+                    className={form.sizeLimit === mode ? 'active' : ''}
+                    onClick={() => set('sizeLimit', mode)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </span>
+              <span className="cpk-hint">
+                {form.sizeLimit === 'sides'
+                  ? 'The longest each carton side may be, measured outside. Each max stays with its carton side when the prism dimensions swap.'
+                  : 'For a carton-forming machine that limits the flat blank instead of each side: one major plus one minor panel, and the depth plus the flaps. Each side is then free as long as both sums fit.'}
+              </span>
+            </div>
             {(
               [
                 ['mapMajor', 'maxMajor', 'Carton major flaps (L)', 'L', ''],
                 ['mapDepth', 'maxDepth', 'Carton depth (D, vertical)', 'D', ''],
                 ['mapMinor', 'maxMinor', 'Carton minor flaps (W)', 'W', ' — stacking axis'],
               ] as const
-            ).map(([mapKey, maxKey, label, side, note]) => (
-              <div key={mapKey} className="cpk-maprow">
+            ).map(([mapKey, maxKey, label, side, note]) => {
+              const select = (
                 <label className="cpk-field">
                   <span className="cpk-label">
                     {label}
@@ -970,14 +1035,36 @@ export default function CartonPackingPage() {
                     ))}
                   </select>
                 </label>
-                <NumField label={<>Max <span className="cpk-hide-sm">outside </span>{side} ({u})</>} value={form[maxKey]} onChange={(v) => set(maxKey, v)} />
-              </div>
-            ))}
-            {parseFloat(form.maxMinor) > parseFloat(form.maxMajor) && (
+              );
+              return form.sizeLimit === 'sides' ? (
+                <div key={mapKey} className="cpk-maprow">
+                  {select}
+                  <NumField label={<>Max <span className="cpk-hide-sm">outside </span>{side} ({u})</>} value={form[maxKey]} onChange={(v) => set(maxKey, v)} />
+                </div>
+              ) : (
+                <div key={mapKey}>{select}</div>
+              );
+            })}
+            {form.sizeLimit === 'sides' && parseFloat(form.maxMinor) > parseFloat(form.maxMajor) && (
               <p className="cpk-hint">
                 The minor-flap side can never be longer than the major-flap side, or the carton won&apos;t close — so W
                 is effectively held to the L max of {form.maxMajor} {u}.
               </p>
+            )}
+            {form.sizeLimit === 'blank' && (
+              <>
+                <BlankLimitDiagram maxMajorMinor={form.maxMajorMinor} maxDepthFlaps={form.maxDepthFlaps} units={u} />
+                <div className="cpk-two" style={{ marginTop: '0.7rem' }}>
+                  <NumField label={`Max major + minor panel (${u})`} value={form.maxMajorMinor} onChange={(v) => set('maxMajorMinor', v)} />
+                  <NumField label={`Max depth + flaps (${u})`} value={form.maxDepthFlaps} onChange={(v) => set('maxDepthFlaps', v)} />
+                </div>
+                <p className="cpk-hint" style={{ marginTop: '-0.1rem' }}>
+                  Measured on the flat blank, score to score, with the wall t: major + minor panel = (L + t) + (W + t), the
+                  length of the case folded flat; depth + flaps = (W + t) + (D + 2t), the blank&apos;s width. L, W and D are
+                  inside dimensions. The minor-flap side still can&apos;t be longer than the major-flap side, so W gets at
+                  most half of the first sum.
+                </p>
+              </>
             )}
 
             <div className="cpk-divider" />
@@ -1493,6 +1580,7 @@ export default function CartonPackingPage() {
                               runCtx.settings.palletLen,
                               runCtx.settings.palletWid,
                               runCtx.units === 'in' ? PALLET_HEIGHT_IN : PALLET_HEIGHT_MM,
+                              runCtx.settings.sizeLimit === 'blank',
                             ),
                           )
                           .then(() => {
@@ -1515,6 +1603,9 @@ export default function CartonPackingPage() {
                   const sd3 = (d: { l: number; w: number; d: number }) => [d.l, d.w, d.d].map((v) => specDim(v, runCtx.units, su)).join(' × ');
                   const board = (v: number) => fmt(specAreaValue(v, runCtx.units, su), 0);
                   const boardHead = `Board (${areaUnit(su)}/yr)`;
+                  // Under the machine's blank limits, show the two measures it checks.
+                  const blankLimited = runCtx.settings.sizeLimit === 'blank';
+                  const limitHead = `Panels L + W / D + flaps (${su})`;
                   return (
                     <div className="cpk-tablewrap">
                       <table className="cpk-table cpk-spectable cpk-stack">
@@ -1524,6 +1615,7 @@ export default function CartonPackingPage() {
                             <th>Inside L × W × D ({su})</th>
                             <th>Outside L × W × D ({su})</th>
                             <th>Blank L × W ({su})</th>
+                            {blankLimited && <th title="Major + minor panel, and depth + flaps, score to score: the blank limits">{limitHead}</th>}
                             <th className="cpk-num">SKUs</th>
                             <th className="cpk-num">Per pallet</th>
                             <th className="cpk-num">Cartons/yr</th>
@@ -1534,12 +1626,14 @@ export default function CartonPackingPage() {
                         <tbody>
                           {selectedSolution.cartons.map((c) => {
                             const bd = blankDims(c.blank, runCtx.units, su);
+                            const bm = blankMeasures(bd);
                             return (
                               <tr key={c.label}>
                                 <td className="cpk-rowhead">{c.label}</td>
                                 <td data-label={`Inside (${su})`}>{sd3(c.inner)}</td>
                                 <td data-label={`Outside (${su})`}>{sd3(c.outer)}</td>
                                 <td data-label={`Blank (${su})`}>{`${specDim(bd.length, su, su)} × ${specDim(bd.width, su, su)}`}</td>
+                                {blankLimited && <td data-label={limitHead}>{`${specDim(bm.majorMinor, su, su)} / ${specDim(bm.depthFlaps, su, su)}`}</td>}
                                 <td className="cpk-num" data-label="SKUs">{c.members.length}</td>
                                 <td className="cpk-num" data-label="Per pallet">{fmt(c.cartonsPerPallet)}</td>
                                 <td className="cpk-num" data-label="Cartons/yr">{fmt(c.cartonsPerYear)}</td>
@@ -1549,7 +1643,7 @@ export default function CartonPackingPage() {
                             );
                           })}
                           <tr className="cpk-totalrow">
-                            <td className="cpk-rowhead" colSpan={6}>Total</td>
+                            <td className="cpk-rowhead" colSpan={blankLimited ? 7 : 6}>Total</td>
                             <td className="cpk-num" data-label="Cartons/yr">{fmt(selectedSolution.cartonsPerYear)}</td>
                             <td className="cpk-num" data-label={boardHead}>{board(selectedSolution.boardPerYear)}</td>
                             <td className="cpk-num" data-label="Pallets/yr">{fmtFixed(selectedSolution.pallets, 1)}</td>
@@ -1583,7 +1677,8 @@ export default function CartonPackingPage() {
                 <summary className="cpk-notes-summary">Modeling notes &amp; assumptions</summary>
                 <ul className="cpk-notes">
                   <li>Inner dims: L = columns × prism-L + major allowance; W = stack count × prism-W + minor allowance; D = tiers × prism-D + depth allowance. Each allowance is the total extra space in that dimension, and the stack count is maximized to the carton width for every SKU sharing the carton.</li>
-                  <li>Outer dims add 2 × wall on L and W and 4 × wall on depth (two flap plies top and bottom). Each carton side has its own max length — major flap (L), minor flap (W), and depth (D) — measured on the outer dims, so the inner limits are the L and W maxes less 2 × wall and the D max less 4 × wall.</li>
+                  <li>Outer dims add 2 × wall on L and W and 4 × wall on depth (two flap plies top and bottom). With max side lengths, each carton side has its own max length — major flap (L), minor flap (W), and depth (D) — measured on the outer dims, so the inner limits are the L and W maxes less 2 × wall and the D max less 4 × wall.</li>
+                  <li>With blank limits, the size is held by a carton-forming machine&apos;s two limits on the flat blank instead, both score to score: one major plus one minor panel, (L + t) + (W + t), and the depth plus both flaps, (W + t) + (D + 2t), where L × W × D are the inside dims and t the wall. No side has a max of its own; W appears in both sums, so a deeper stack draws on both. Each limit is checked against the exact blank, and the spec table lists both measures for every carton.</li>
                   <li>The minor-flap dimension (W) is never allowed to exceed the major-flap dimension (L): on an RSC the two minor flaps each span half the width and fold across L, so a carton with a longer minor-flap side could not be closed. The major-flap side does not have to hug the contents — when the stack is deeper than the packed row is wide, L is widened to match W, leaving dead space beside the prisms while keeping them aligned. Because L has to reach W, the stack is also held under the L max: a W max set above the L max has no effect past it.</li>
                   <li>The three highest annual-volume prism SKUs are shown in bold throughout the results.</li>
                   <li>Each carton is packed with one SKU at a time; each prism SKU is assigned to exactly one carton SKU.</li>
@@ -1852,6 +1947,9 @@ const CPK_CSS = `
 .cpk-unittoggle{display:inline-flex;border:1px solid var(--border);border-radius:var(--radius-sm);overflow:hidden}
 .cpk-root .cpk-unittoggle button{border:none;border-radius:0;padding:0.4rem 0.7rem;font-size:0.74rem;background:transparent;color:var(--text-secondary)}
 .cpk-root .cpk-unittoggle button.active{background:var(--accent-secondary);color:#fff}
+.cpk-modetoggle{display:flex;width:100%}
+.cpk-root .cpk-modetoggle button{flex:1;padding:0.45rem 0.6rem;font-size:0.78rem}
+.cpk-root .cpk-modetoggle button+button{border-left:1px solid var(--border)}
 
 .cpk-tablewrap{overflow-x:auto}
 .cpk-table{width:100%;border-collapse:collapse;font-size:0.82rem}

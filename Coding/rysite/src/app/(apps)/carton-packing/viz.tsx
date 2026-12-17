@@ -617,6 +617,91 @@ export function AllowanceDiagram({ allowMajor, allowMinor, allowDepth, units }: 
   );
 }
 
+// ── Blank-limit diagram ───────────────────────────────────────────────────────
+
+export interface BlankLimitDiagramProps {
+  maxMajorMinor: string;
+  maxDepthFlaps: string;
+  units: string;
+}
+
+/**
+ * Where the machine's two blank limits are measured on the flat RSC blank:
+ * one major plus one minor panel along the blank, and the depth plus both
+ * flaps across it. Cuts solid, scores dashed, as on the drawings.
+ */
+export function BlankLimitDiagram({ maxMajorMinor, maxDepthFlaps, units }: BlankLimitDiagramProps) {
+  const uu = units === 'in' ? '″' : ' mm';
+  const val = (v: string) => (isFinite(parseFloat(v)) ? `≤ ${parseFloat(v)}${uu}` : '≤ ?');
+  // Blank in diagram units: glue flap, then L, W, L, W panels; flaps W/2 deep.
+  const x0 = 14;
+  const y0 = 34;
+  const g = 14;
+  const Lp = 104;
+  const Wp = 70;
+  const f = Wp / 2;
+  const dep = 64;
+  const H = 2 * f + dep;
+  const xa = x0 + g;
+  const xs = [xa, xa + Lp, xa + Lp + Wp, xa + 2 * Lp + Wp, xa + 2 * Lp + 2 * Wp];
+  const xb = xs[4];
+  const yt = y0 + f;
+  const yb = y0 + f + dep;
+  const taper = 6;
+  const text = { fontFamily: 'inherit' } as const;
+  const bx = xb + 12;
+  return (
+    <svg
+      viewBox="0 0 482 178"
+      role="img"
+      aria-label="Flat carton blank: the major plus minor panel is measured along the blank across one L and one W panel; the depth plus flaps is measured across the blank, flap to flap"
+      style={{ width: '100%', maxWidth: '460px', height: 'auto', display: 'block' }}
+    >
+      {/* the L + W panel pair the first limit measures */}
+      <rect x={xs[0]} y={y0} width={Lp + Wp} height={H} fill={ALLOW_FILL} />
+      <rect x={xs[2]} y={y0} width={xb - xs[2]} height={H} fill={KRAFT_BACK} />
+      {/* glue flap, tapered */}
+      <path d={`M${xa},${yt} L${x0},${yt + taper} L${x0},${yb - taper} L${xa},${yb} Z`} fill={KRAFT_BACK} stroke={KRAFT_EDGE} strokeWidth={1.4} strokeLinejoin="round" />
+      {/* cuts: outline and the slots between flaps */}
+      <rect x={xa} y={y0} width={xb - xa} height={H} fill="none" stroke={KRAFT_EDGE} strokeWidth={1.4} />
+      {xs.slice(1, 4).map((x) => (
+        <g key={x}>
+          <line x1={x} y1={y0} x2={x} y2={yt} stroke={KRAFT_EDGE} strokeWidth={1.4} />
+          <line x1={x} y1={yb} x2={x} y2={y0 + H} stroke={KRAFT_EDGE} strokeWidth={1.4} />
+        </g>
+      ))}
+      {/* scores */}
+      <line x1={xa} y1={yt} x2={xb} y2={yt} stroke={KRAFT_EDGE} strokeWidth={1} strokeDasharray="4 3" />
+      <line x1={xa} y1={yb} x2={xb} y2={yb} stroke={KRAFT_EDGE} strokeWidth={1} strokeDasharray="4 3" />
+      {xs.slice(0, 4).map((x) => (
+        <line key={x} x1={x} y1={yt} x2={x} y2={yb} stroke={KRAFT_EDGE} strokeWidth={1} strokeDasharray="4 3" />
+      ))}
+      {/* panel and flap names */}
+      {['L', 'W', 'L', 'W'].map((t, i) => (
+        <text key={i} x={(xs[i] + xs[i + 1]) / 2} y={(yt + yb) / 2 + 4} textAnchor="middle" fontSize={12} fontWeight={700} fill="var(--text-muted, #8888a4)" {...text}>
+          {t}
+        </text>
+      ))}
+      <text x={(xs[0] + xs[1]) / 2} y={y0 + f / 2 + 3.5} textAnchor="middle" fontSize={9} fill="var(--text-muted, #8888a4)" {...text}>flap</text>
+      <text x={(xs[0] + xs[1]) / 2} y={yb + f / 2 + 3.5} textAnchor="middle" fontSize={9} fill="var(--text-muted, #8888a4)" {...text}>flap</text>
+      {/* limit 1: one major + one minor panel, along the blank */}
+      <line x1={xs[0]} y1={22} x2={xs[2]} y2={22} stroke={ALLOW_STROKE} strokeWidth={1.3} />
+      <line x1={xs[0]} y1={17} x2={xs[0]} y2={27} stroke={ALLOW_STROKE} strokeWidth={1.3} />
+      <line x1={xs[2]} y1={17} x2={xs[2]} y2={27} stroke={ALLOW_STROKE} strokeWidth={1.3} />
+      <text x={(xs[0] + xs[2]) / 2} y={13} textAnchor="middle" fontSize={10} fontWeight={700} fill={ALLOW_STROKE} {...text}>
+        major + minor panel {val(maxMajorMinor)}
+      </text>
+      {/* limit 2: depth + both flaps, across the blank */}
+      <line x1={bx} y1={y0} x2={bx} y2={y0 + H} stroke={ALLOW_STROKE} strokeWidth={1.3} />
+      {[y0, yt, yb, y0 + H].map((y, i) => (
+        <line key={i} x1={bx - (i === 0 || i === 3 ? 5 : 3)} y1={y} x2={bx + (i === 0 || i === 3 ? 5 : 3)} y2={y} stroke={ALLOW_STROKE} strokeWidth={1.3} />
+      ))}
+      <text x={bx + 9} y={y0 + H / 2 - 3} fontSize={10} fontWeight={700} fill={ALLOW_STROKE} {...text}>depth + flaps</text>
+      <text x={bx + 9} y={y0 + H / 2 + 10} fontSize={10} fontWeight={700} fill={ALLOW_STROKE} {...text}>{val(maxDepthFlaps)}</text>
+    </svg>
+  );
+}
+
 // ── Efficiency meter ──────────────────────────────────────────────────────────
 
 export function EffMeter({ value }: { value: number }) {
