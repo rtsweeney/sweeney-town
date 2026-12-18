@@ -20,12 +20,15 @@ const MINUTE = 60_000;
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
+/** A snap point: a bare value uses the default pull, or give it its own (weaker) radius. */
+type Magnet = number | { at: number; radius: number };
+
 /** Can, pint, tallboy, stovepipe, bomber, and the 24 oz can. */
 const OZ_MAGNETS = [8, 12, 16, 19.2, 22, 24, 32];
 const OZ_MIN = 1;
 const OZ_MAX = 32;
 /** European bottle, half litre, the 660 mL large bottle, wine bottle, and a round litre to finish. */
-const ML_MAGNETS = [330, 500, 660, 750, 1000];
+const ML_MAGNETS: Magnet[] = [330, 500, { at: 660, radius: 0.01 }, 750, 1000];
 const ML_MIN = 30;
 const ML_MAX = 1000;
 /** A litre is 33.8 oz, past the end of the ounce scale — that track reads as pegged. */
@@ -300,14 +303,16 @@ function piecewiseScale(anchors: { pos: number; value: number }[]): Scale {
 }
 
 /** Pull to the nearest magnet within `radius` of the track's length, or leave the value alone. */
-function magnetize(pos: number, magnets: number[], scale: Scale, radius: number): number | null {
+function magnetize(pos: number, magnets: Magnet[], scale: Scale, radius: number): number | null {
   let best: number | null = null;
-  let bestDistance = radius;
+  let bestDistance = Infinity;
   for (const m of magnets) {
-    const d = Math.abs(pos - scale.toPos(m));
-    if (d <= bestDistance) {
+    const at = typeof m === 'number' ? m : m.at;
+    const reach = typeof m === 'number' ? radius : m.radius;
+    const d = Math.abs(pos - scale.toPos(at));
+    if (d <= reach && d < bestDistance) {
       bestDistance = d;
-      best = m;
+      best = at;
     }
   }
   return best;
@@ -331,7 +336,7 @@ interface SliderProps {
   steps: number;
   accent: string;
   /** Values the thumb is pulled toward. */
-  magnets?: number[];
+  magnets?: Magnet[];
   /** Final shaping of a dragged value — rounding, or coarse stops at one end. */
   quantize?: (value: number) => number;
   muted?: boolean;
