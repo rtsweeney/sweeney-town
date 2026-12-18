@@ -24,8 +24,8 @@ const DAY = 24 * HOUR;
 const OZ_MAGNETS = [8, 12, 16, 19.2, 22, 24, 32];
 const OZ_MIN = 1;
 const OZ_MAX = 32;
-/** European bottle, half litre, wine bottle, and a round litre to finish. */
-const ML_MAGNETS = [330, 500, 750, 1000];
+/** European bottle, half litre, the 660 mL large bottle, wine bottle, and a round litre to finish. */
+const ML_MAGNETS = [330, 500, 660, 750, 1000];
 const ML_MIN = 30;
 const ML_MAX = 1000;
 /** A litre is 33.8 oz, past the end of the ounce scale — that track reads as pegged. */
