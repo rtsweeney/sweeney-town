@@ -7,20 +7,38 @@
 #
 # The generator only needs Node and the network — it imports node builtins and
 # two local modules, so there is nothing to install.
+#
+# Cadence: the build is cheap (~15 s) and only commits when the ratings really
+# move, so it polls through the hours games are played and a final result is
+# picked up within minutes of nflverse publishing it, rather than the next
+# morning. Polling is not an event: the ratings can only move as fast as
+# nflverse posts the final score (and the box score, for the quarterbacks).
+# Both are fetched from scratch every run, so a late box score is simply
+# folded in by a later run.
 
 name: NFL Elo ratings
 
 on:
   schedule:
-    # 11:00 UTC daily through the season (Sept-Feb). Late enough to pick up
-    # Monday night results and the morning's depth chart refresh, which
-    # nflverse publishes at 07:00 UTC.
+    # Every 10 minutes through game hours, Sept-Feb. 13:00-23:59 UTC covers the
+    # earliest international kickoffs (9:30 ET) through the late Sunday and
+    # Saturday windows; 00:00-05:59 UTC carries on past the Thursday, Sunday
+    # night and Monday night finishes, overtime included. Every weekday is
+    # covered because holiday games (Thanksgiving, Christmas) fall off the
+    # usual Thu/Sun/Mon pattern. GitHub treats this as a best effort and can
+    # start a run several minutes late when its queue is busy.
+    - cron: '*/10 13-23,0-5 * 9,10,11,12,1,2 *'
+    # 11:00 UTC daily as well. Late enough to pick up the morning's depth chart
+    # refresh, which nflverse publishes at 07:00 UTC, on days with no games.
     - cron: '0 11 * 9,10,11,12,1,2 *'
   workflow_dispatch:
 
 permissions:
   contents: write
 
+# Runs queue rather than cancel one another, so a push in flight is never cut
+# short. GitHub keeps at most one run waiting, which is all that is needed:
+# any run rebuilds everything from scratch.
 concurrency:
   group: nfl-elo
   cancel-in-progress: false
@@ -42,12 +60,31 @@ jobs:
       - name: Commit if the ratings moved
         run: |
           cd "$GITHUB_WORKSPACE"
-          if git diff --quiet -- Coding/rysite/public/data/nfl-elo/season.json; then
+          FILE=Coding/rysite/public/data/nfl-elo/season.json
+
+          # The generator stamps every run with generatedAt, so a plain
+          # `git diff` would see a change each time and commit every 10
+          # minutes. Compare the content with that one field removed, and let
+          # generatedAt advance only when the ratings do.
+          if diff -q \
+              <(git show "HEAD:$FILE" | jq -S 'del(.generatedAt)') \
+              <(jq -S 'del(.generatedAt)' "$FILE") >/dev/null; then
             echo "Ratings unchanged; nothing to commit."
+            git checkout -- "$FILE"
             exit 0
           fi
+
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Coding/rysite/public/data/nfl-elo/season.json
+          git add "$FILE"
           git commit -m "Update NFL Elo ratings"
-          git push
+
+          # Someone may have pushed to the branch while this job ran. Only this
+          # workflow writes season.json, so rebasing over their commit is clean.
+          for attempt in 1 2 3; do
+            if git push; then exit 0; fi
+            echo "Push rejected (attempt $attempt); rebasing and retrying."
+            git pull --rebase
+          done
+          echo "Could not push after 3 attempts." >&2
+          exit 1
